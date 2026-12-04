@@ -44,6 +44,18 @@ const (
 )
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "--import-db" {
+		if len(os.Args) < 3 {
+			fmt.Fprintln(os.Stderr, "usage: WiiUDownloader --import-db <path|->")
+			os.Exit(1)
+		}
+		if err := importTitleDatabase(os.Args[2]); err != nil {
+			fmt.Fprintf(os.Stderr, "error importing title database: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	defer func() {
 		if failure := recover(); failure != nil {
 			fmt.Fprintf(os.Stderr, "fatal: %v\n%s\n", failure, debug.Stack())
@@ -59,6 +71,10 @@ func main() {
 	config, configErr := loadConfig()
 	if config == nil {
 		config = getDefaultConfig()
+	}
+
+	if err := loadTitleDatabase(); err != nil && !os.IsNotExist(err) {
+		log.Printf("error loading title database: %v", err)
 	}
 
 	configureMacOSEnvironment()

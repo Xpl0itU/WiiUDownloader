@@ -11,11 +11,31 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	wiiudownloader "github.com/Xpl0itU/WiiUDownloader"
 )
 
 const TITLE_DB_FILENAME = "titles.json"
+
+func parseImportDBArg(args []string) (path string, matched bool, err error) {
+	if len(args) == 0 {
+		return "", false, nil
+	}
+	if args[0] == "--import-db" {
+		if len(args) != 2 || args[1] == "" {
+			return "", true, fmt.Errorf("usage: WiiUDownloader --import-db <path|->")
+		}
+		return args[1], true, nil
+	}
+	if val, ok := strings.CutPrefix(args[0], "--import-db="); ok {
+		if len(args) != 1 || val == "" {
+			return "", true, fmt.Errorf("usage: WiiUDownloader --import-db <path|->")
+		}
+		return val, true, nil
+	}
+	return "", false, nil
+}
 
 func titleDatabasePath() (string, error) {
 	userConfigDir, err := os.UserConfigDir()
@@ -99,52 +119,76 @@ func parseTitleDBGo(src []byte) ([]wiiudownloader.TitleEntry, error) {
 	}
 
 	var entries []wiiudownloader.TitleEntry
-	for _, decl := range file.Decls {
-		genDecl, ok := decl.(*ast.GenDecl)
-		if !ok || genDecl.Tok != token.VAR {
-			continue
+	var parseErr error
+	ast.Inspect(file, func(n ast.Node) bool {
+		if parseErr != nil {
+			return false
 		}
-		for _, spec := range genDecl.Specs {
-			valSpec, ok := spec.(*ast.ValueSpec)
+		compLit, ok := n.(*ast.CompositeLit)
+		if !ok || !isTitleEntrySliceLit(compLit) {
+			return true
+		}
+		for i, elt := range compLit.Elts {
+			rowLit, ok := elt.(*ast.CompositeLit)
 			if !ok {
-				continue
+				parseErr = fmt.Errorf("title entry %d: expected struct literal, got %T", i, elt)
+				return false
 			}
-			for _, val := range valSpec.Values {
-				compLit, ok := val.(*ast.CompositeLit)
-				if !ok {
-					continue
-				}
-				for _, elt := range compLit.Elts {
-					rowLit, ok := elt.(*ast.CompositeLit)
-					if !ok {
-						continue
-					}
-					entry, err := parseTitleEntryLit(rowLit)
-					if err != nil {
-						return nil, err
-					}
-					entries = append(entries, entry)
-				}
+			entry, err := parseTitleEntryLit(rowLit)
+			if err != nil {
+				parseErr = fmt.Errorf("title entry %d: %w", i, err)
+				return false
 			}
+			entries = append(entries, entry)
 		}
+		return false
+	})
+	if parseErr != nil {
+		return nil, parseErr
 	}
 	return entries, nil
 }
 
+func isTitleEntrySliceLit(lit *ast.CompositeLit) bool {
+	arr, ok := lit.Type.(*ast.ArrayType)
+	if !ok || arr.Len != nil {
+		return false
+	}
+	switch elt := arr.Elt.(type) {
+	case *ast.Ident:
+		return elt.Name == "TitleEntry"
+	case *ast.SelectorExpr:
+		return elt.Sel.Name == "TitleEntry"
+	default:
+		return false
+	}
+}
+
 func parseTitleEntryLit(lit *ast.CompositeLit) (wiiudownloader.TitleEntry, error) {
 	var entry wiiudownloader.TitleEntry
+	if len(lit.Elts) == 0 {
+		return entry, fmt.Errorf("empty struct literal")
+	}
 	for _, elt := range lit.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
 		if !ok {
-			continue
+			return entry, fmt.Errorf("expected key-value field, got %T", elt)
 		}
 		key, ok := kv.Key.(*ast.Ident)
 		if !ok {
+			return entry, fmt.Errorf("expected identifier key, got %T", kv.Key)
+		}
+		if key.Name == "Version" {
+			v, err := parseSignedIntLit(kv.Value)
+			if err != nil {
+				return entry, fmt.Errorf("field Version: %w", err)
+			}
+			entry.Version = v
 			continue
 		}
 		valLit, ok := kv.Value.(*ast.BasicLit)
 		if !ok {
-			continue
+			return entry, fmt.Errorf("field %s: expected literal, got %T", key.Name, kv.Value)
 		}
 		switch key.Name {
 		case "Name":
@@ -177,13 +221,39 @@ func parseTitleEntryLit(lit *ast.CompositeLit) (wiiudownloader.TitleEntry, error
 				return entry, err
 			}
 			entry.Category = uint8(v)
-		case "Version":
-			v, err := strconv.ParseInt(valLit.Value, 0, 64)
-			if err != nil {
-				return entry, err
-			}
-			entry.Version = int(v)
+		default:
+			return entry, fmt.Errorf("unknown field %q", key.Name)
 		}
 	}
+	if entry.TitleID == 0 {
+		return entry, fmt.Errorf("missing TitleID")
+	}
+	if entry.Name == "" {
+		return entry, fmt.Errorf("title 0x%016x missing Name", entry.TitleID)
+	}
 	return entry, nil
+}
+
+func parseSignedIntLit(expr ast.Expr) (int, error) {
+	raw := ""
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		raw = e.Value
+	case *ast.UnaryExpr:
+		if e.Op != token.SUB && e.Op != token.ADD {
+			return 0, fmt.Errorf("expected +/- integer literal, got %v", e.Op)
+		}
+		lit, ok := e.X.(*ast.BasicLit)
+		if !ok {
+			return 0, fmt.Errorf("expected integer literal, got %T", e.X)
+		}
+		raw = e.Op.String() + lit.Value
+	default:
+		return 0, fmt.Errorf("expected integer literal, got %T", expr)
+	}
+	v, err := strconv.ParseInt(raw, 0, 0)
+	if err != nil {
+		return 0, err
+	}
+	return int(v), nil
 }

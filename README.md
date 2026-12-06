@@ -78,6 +78,8 @@ chmod +x WiiUDownloader-Linux-x86_64.AppImage   # Intel/AMD
 chmod +x WiiUDownloader-Linux-aarch64.AppImage  # ARM
 ```
 
+**Nix users** (Linux and Apple Silicon macOS): `nix run github:Xpl0itU/WiiUDownloader`
+
 ---
 
 ## How to download Wii U games

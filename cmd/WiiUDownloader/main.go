@@ -44,12 +44,12 @@ const (
 )
 
 func main() {
-	if len(os.Args) >= 2 && os.Args[1] == "--import-db" {
-		if len(os.Args) < 3 {
-			fmt.Fprintln(os.Stderr, "usage: WiiUDownloader --import-db <path|->")
+	if importPath, ok, err := parseImportDBArg(os.Args[1:]); ok {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		if err := importTitleDatabase(os.Args[2]); err != nil {
+		if err := importTitleDatabase(importPath); err != nil {
 			fmt.Fprintf(os.Stderr, "error importing title database: %v\n", err)
 			os.Exit(1)
 		}

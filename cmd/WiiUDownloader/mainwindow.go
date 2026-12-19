@@ -114,6 +114,7 @@ type MainWindow struct {
 	platformButton        *gtk.MenuButton
 	platformChecks        map[wiiudownloader.VCPlatform]*gtk.CheckButton
 	platformClearButton   *gtk.Button
+	platformCountLabel    *gtk.Label
 	platformUpdating      bool
 	client                *http.Client
 	uiBuilt               bool
@@ -738,16 +739,22 @@ func (mw *MainWindow) buildPlatformFilter() *gtk.MenuButton {
 	button.SetVAlign(gtk.AlignCenter)
 	button.SetTooltipText("Filter titles by platform: native Wii U or the Virtual Console's original console")
 
-	content := gtk.NewBox(gtk.OrientationVertical, 6)
-	content.SetMarginStart(6)
-	content.SetMarginEnd(6)
-	content.SetMarginTop(6)
-	content.SetMarginBottom(6)
+	content := gtk.NewBox(gtk.OrientationVertical, 8)
+	content.SetMarginStart(10)
+	content.SetMarginEnd(10)
+	content.SetMarginTop(10)
+	content.SetMarginBottom(10)
 
 	header := gtk.NewBox(gtk.OrientationHorizontal, 12)
 	headerLabel := gtk.NewLabel("Platforms")
 	headerLabel.AddCSSClass("heading")
 	header.Append(headerLabel)
+	countLabel := gtk.NewLabel("")
+	countLabel.AddCSSClass("dim-label")
+	countLabel.AddCSSClass("caption")
+	countLabel.SetVAlign(gtk.AlignCenter)
+	mw.platformCountLabel = countLabel
+	header.Append(countLabel)
 	headerSpacer := gtk.NewLabel("")
 	headerSpacer.SetHExpand(true)
 	header.Append(headerSpacer)
@@ -767,6 +774,7 @@ func (mw *MainWindow) buildPlatformFilter() *gtk.MenuButton {
 	})
 	header.Append(clearButton)
 	content.Append(header)
+	content.Append(gtk.NewSeparator(gtk.OrientationHorizontal))
 
 	list := gtk.NewBox(gtk.OrientationVertical, 2)
 	mw.platformChecks = make(map[wiiudownloader.VCPlatform]*gtk.CheckButton)
@@ -794,11 +802,12 @@ func (mw *MainWindow) buildPlatformFilter() *gtk.MenuButton {
 	scroll.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
 	scroll.SetMaxContentHeight(252)
 	scroll.SetPropagateNaturalHeight(true)
-	scroll.SetMinContentWidth(216)
+	scroll.SetMinContentWidth(232)
 	scroll.SetChild(list)
 	content.Append(scroll)
 
 	popover := gtk.NewPopover()
+	popover.AddCSSClass("platform-popover")
 	popover.SetChild(content)
 	button.SetPopover(popover)
 
@@ -835,6 +844,16 @@ func (mw *MainWindow) updatePlatformButton() {
 	}
 	if mw.platformClearButton != nil {
 		mw.platformClearButton.SetSensitive(selected > 0)
+	}
+	if mw.platformCountLabel != nil {
+		switch selected {
+		case 0:
+			mw.platformCountLabel.SetText("Showing all")
+		case 1:
+			mw.platformCountLabel.SetText("1 selected")
+		default:
+			mw.platformCountLabel.SetText(fmt.Sprintf("%d selected", selected))
+		}
 	}
 }
 

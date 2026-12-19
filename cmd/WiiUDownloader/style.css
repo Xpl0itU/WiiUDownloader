@@ -20,11 +20,24 @@ button.category-toggle {
 checkbutton {
 	padding: 4px 8px;
 }
+/* Platform filter popover: pin the round GTK4 popover shape explicitly and
+   keep the inner scrolled window from painting its square viewport into the
+   corners, which made the popover look boxy. */
+popover.platform-popover.background {
+	border-radius: 12px;
+}
+popover.platform-popover > contents {
+	border-radius: 12px;
+}
+popover.platform-popover scrolledwindow,
+popover.platform-popover scrolledwindow viewport {
+	background-color: transparent;
+}
 /* Platform filter popover rows: menu-sized targets with a hover wash, so
    the checkbox list reads as a menu rather than a form. */
 checkbutton.platform-check {
-	padding: 6px 10px;
-	border-radius: 6px;
+	padding: 8px 12px;
+	border-radius: 8px;
 }
 checkbutton.platform-check:hover {
 	background-color: alpha(currentColor, 0.08);

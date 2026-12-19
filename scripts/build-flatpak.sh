@@ -3,7 +3,7 @@
 # `WiiUDownloader` binary the AppImage build produces.
 #
 # Requires Docker (Flatpak can't run natively on macOS; works on Linux too).
-# The flatpak bundle points at the GNOME 50 runtime for GTK4 and just installs
+# The flatpak bundle points at the GNOME 51 runtime for GTK4 and just installs
 # the prebuilt binary — it does NOT recompile, so the binary (and the title
 # database it embeds) is identical to the AppImage release.
 #
@@ -35,7 +35,7 @@ fi
 VERSION="${VERSION:-3.2}"
 
 APP_ID=io.github.xpl0itu.wiiudownloader
-IMAGE=ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+IMAGE=ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
 OUT=dist/flatpak
 mkdir -p "$OUT"
 
@@ -62,8 +62,8 @@ docker run --rm --privileged -e QARCH="$QARCH" -e OUT="$OUT" \
 set -e
 mkdir -p /var/lib/dbus
 [ -f /var/lib/dbus/machine-id ] || dbus-uuidgen > /var/lib/dbus/machine-id
-flatpak install -y flathub org.gnome.Platform//50
-flatpak install -y flathub org.gnome.Sdk//50
+flatpak install -y flathub org.gnome.Platform//51
+flatpak install -y flathub org.gnome.Sdk//51
 flatpak-builder --user --arch="$QARCH" --repo="$OUT/repo" --force-clean \
   --disable-rofiles-fuse --state-dir="$OUT/.state" \
   "$OUT/build-dir" packaging/flatpak/io.github.xpl0itu.wiiudownloader.json

@@ -22,7 +22,7 @@ RUN apt-fast -y --no-install-recommends update && \
     apt-fast -y --no-install-recommends upgrade && \
     apt-fast install -y --no-install-recommends build-essential libgcrypt20-dev libgtk-4-dev libadwaita-1-dev libgirepository-1.0-dev libgdk-pixbuf-2.0-dev libglib2.0-bin libtool librsvg2-dev pkg-config && \
     GO_ARCH=$(case "$ARCH" in x86_64) echo "amd64" ;; aarch64) echo "arm64" ;; *) echo "Unsupported ARCH: $ARCH" >&2; exit 1 ;; esac) && \
-    wget "https://go.dev/dl/go1.27.1.linux-${GO_ARCH}.tar.gz" && \
+    wget "https://go.dev/dl/go1.27.5.linux-${GO_ARCH}.tar.gz" && \
     tar -C /usr/local -xzf go*.linux-*.tar.gz && \
     chmod +x /usr/local/go/bin/go*
 

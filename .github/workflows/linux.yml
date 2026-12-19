@@ -76,7 +76,7 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v7
       - name: Preparing container
-        uses: pkgforge-dev/anylinux-setup-action@v3
+        uses: pkgforge-dev/anylinux-setup-action@v7
       - name: Install dependencies
         run: /bin/sh ./packaging/appimage/get-dependencies.sh
       - name: Make AppImage

@@ -117,7 +117,7 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	page1.Append(page1Label)
 
 	page1SubLabel := gtk.NewLabel("")
-	page1SubLabel.SetMarkup("<span font='11' alpha='85%'>This setup wizard will guide you through the initial configuration in just a few steps. You can modify these settings anytime later in the preferences.</span>")
+	page1SubLabel.SetMarkup("<span font='11' alpha='85%'>Four quick choices and you're ready to download. You can change any of this later in Settings.</span>")
 	page1SubLabel.SetWrap(true)
 	page1SubLabel.SetHAlign(gtk.AlignStart)
 	page1.Append(page1SubLabel)
@@ -130,22 +130,22 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	infoBox.SetSpacing(SETUP_INFO_SPACING)
 
 	info1 := gtk.NewLabel("")
-	info1.SetMarkup("<span font='10' alpha='80%'>▸ Select your preferred game regions</span>")
+	info1.SetMarkup("<span font='10' alpha='80%'>▸ Pick the regions your games are from</span>")
 	info1.SetHAlign(gtk.AlignStart)
 	infoBox.Append(info1)
 
 	info2 := gtk.NewLabel("")
-	info2.SetMarkup("<span font='10' alpha='80%'>▸ Choose target platforms (emulator and/or console)</span>")
+	info2.SetMarkup("<span font='10' alpha='80%'>▸ Say where you'll play: on a PC with Cemu, or on a Wii U</span>")
 	info2.SetHAlign(gtk.AlignStart)
 	infoBox.Append(info2)
 
 	info3 := gtk.NewLabel("")
-	info3.SetMarkup("<span font='10' alpha='80%'>▸ Set the storage location for decrypted game files</span>")
+	info3.SetMarkup("<span font='10' alpha='80%'>▸ Choose where downloads are saved</span>")
 	info3.SetHAlign(gtk.AlignStart)
 	infoBox.Append(info3)
 
 	info4 := gtk.NewLabel("")
-	info4.SetMarkup("<span font='10' alpha='80%'>▸ Review and confirm your configuration</span>")
+	info4.SetMarkup("<span font='10' alpha='80%'>▸ Check everything looks right</span>")
 	info4.SetHAlign(gtk.AlignStart)
 	infoBox.Append(info4)
 
@@ -154,12 +154,12 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	page2 := setupPageBox(SETUP_PAGE_SPACING)
 
 	page2Label := gtk.NewLabel("")
-	page2Label.SetMarkup("<span font='14' weight='bold'>Which regions do you want to download from?</span>")
+	page2Label.SetMarkup("<span font='14' weight='bold'>Which regions are your games from?</span>")
 	page2Label.SetHAlign(gtk.AlignStart)
 	page2.Append(page2Label)
 
 	page2Desc := gtk.NewLabel("")
-	page2Desc.SetMarkup("<span font='11' alpha='80%'>Select one or more regions to enable downloading games from their respective game libraries.</span>")
+	page2Desc.SetMarkup("<span font='11' alpha='80%'>Most games came out separately in Europe, the USA and Japan, and each version is a separate download. Tick the regions you want to see in the list.</span>")
 	page2Desc.SetHAlign(gtk.AlignStart)
 	page2Desc.SetWrap(true)
 	page2.Append(page2Desc)
@@ -261,7 +261,7 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	page3.Append(page3Label)
 
 	page3Desc := gtk.NewLabel("")
-	page3Desc.SetMarkup("<span font='11' alpha='80%'>Select one or both platforms. CEMU requires decryption, while Wii U keeps files encrypted for console use.</span>")
+	page3Desc.SetMarkup("<span font='11' alpha='80%'>Tick one or both. This sets whether downloads get decrypted: Cemu needs decrypted games, a Wii U console needs them encrypted, exactly as downloaded.</span>")
 	page3Desc.SetHAlign(gtk.AlignStart)
 	page3Desc.SetWrap(true)
 	page3.Append(page3Desc)
@@ -291,12 +291,12 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	cemuTextBox.SetHExpand(true)
 
 	cemuMainLabel := gtk.NewLabel("")
-	cemuMainLabel.SetMarkup("<span font='12' weight='600'>CEMU - Emulator</span>")
+	cemuMainLabel.SetMarkup("<span font='12' weight='600'>Cemu (PC emulator)</span>")
 	cemuMainLabel.SetHAlign(gtk.AlignStart)
 	cemuTextBox.Append(cemuMainLabel)
 
 	cemuSubLabel := gtk.NewLabel("")
-	cemuSubLabel.SetMarkup("<span font='10' alpha='80%'>Decrypt game files for use in the CEMU emulator</span>")
+	cemuSubLabel.SetMarkup("<span font='10' alpha='80%'>Games are decrypted after downloading, ready to load in Cemu</span>")
 	cemuSubLabel.SetWrap(true)
 	cemuSubLabel.SetHAlign(gtk.AlignStart)
 	cemuTextBox.Append(cemuSubLabel)
@@ -322,12 +322,12 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	wiiUTextBox.SetHExpand(true)
 
 	wiiUMainLabel := gtk.NewLabel("")
-	wiiUMainLabel.SetMarkup("<span font='12' weight='600'>Wii U Console</span>")
+	wiiUMainLabel.SetMarkup("<span font='12' weight='600'>Wii U console</span>")
 	wiiUMainLabel.SetHAlign(gtk.AlignStart)
 	wiiUTextBox.Append(wiiUMainLabel)
 
 	wiiUSubLabel := gtk.NewLabel("")
-	wiiUSubLabel.SetMarkup("<span font='10' alpha='80%'>Keep encrypted game files for installation on a Wii U console</span>")
+	wiiUSubLabel.SetMarkup("<span font='10' alpha='80%'>Files stay encrypted, ready to install on the console</span>")
 	wiiUSubLabel.SetWrap(true)
 	wiiUSubLabel.SetHAlign(gtk.AlignStart)
 	wiiUTextBox.Append(wiiUSubLabel)
@@ -416,10 +416,10 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 		return row
 	}
 
-	downloadPathRow := newPathRow("Download path:", downloadPathEntry, WINDOW_TITLE_PREFIX+"Select Download Path", "Clear")
+	downloadPathRow := newPathRow("Downloads go to:", downloadPathEntry, WINDOW_TITLE_PREFIX+"Select Download Path", "Clear")
 	pageStorage.Append(downloadPathRow)
 
-	decryptPathRow := newPathRow("Decrypted output path:", decryptPathEntry, WINDOW_TITLE_PREFIX+"Select Decrypted Output Path", "Clear")
+	decryptPathRow := newPathRow("Decrypted games go to:", decryptPathEntry, WINDOW_TITLE_PREFIX+"Select Decrypted Output Path", "Clear")
 	pageStorage.Append(decryptPathRow)
 
 	updateStoragePage := func() {
@@ -429,17 +429,17 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 
 		switch {
 		case decryptOnly:
-			pageStorageLabel.SetMarkup("<span font='14' weight='bold'>Where should decrypted games go?</span>")
-			pageStorageDesc.SetMarkup("<span font='11' alpha='80%'>CEMU downloads are decrypted automatically. This folder will also be used as the regular download location.</span>")
-			decryptPathEntry.SetPlaceholderText("Select decrypted game location...")
+			pageStorageLabel.SetMarkup("<span font='14' weight='bold'>Where should your games be saved?</span>")
+			pageStorageDesc.SetMarkup("<span font='11' alpha='80%'>Downloads are decrypted automatically for Cemu. Pick the folder they should end up in.</span>")
+			decryptPathEntry.SetPlaceholderText("Pick a folder...")
 		case wiiU && !cemu:
-			pageStorageLabel.SetMarkup("<span font='14' weight='bold'>Where should Wii U games go?</span>")
-			decryptPathEntry.SetPlaceholderText("Same as download location...")
-			pageStorageDesc.SetMarkup("<span font='11' alpha='80%'>Wii U downloads stay encrypted for installation on a console.</span>")
+			pageStorageLabel.SetMarkup("<span font='14' weight='bold'>Where should your games be saved?</span>")
+			decryptPathEntry.SetPlaceholderText("Same folder as downloads")
+			pageStorageDesc.SetMarkup("<span font='11' alpha='80%'>Downloads stay encrypted so the console can install them. Pick a roomy folder. Big games run to 15 GB or more.</span>")
 		default:
-			pageStorageLabel.SetMarkup("<span font='14' weight='bold'>Where should games go?</span>")
-			decryptPathEntry.SetPlaceholderText("Same as download location...")
-			pageStorageDesc.SetMarkup("<span font='11' alpha='80%'>Choose a download folder and an optional separate folder for decrypted games. Leave decrypted path empty to use the download location.</span>")
+			pageStorageLabel.SetMarkup("<span font='14' weight='bold'>Where should your games be saved?</span>")
+			decryptPathEntry.SetPlaceholderText("Same folder as downloads")
+			pageStorageDesc.SetMarkup("<span font='11' alpha='80%'>Pick a download folder. If you want decrypted games somewhere else, pick a second folder too. Leave it empty and they go in the same folder.</span>")
 		}
 
 		downloadPathRow.SetVisible(!decryptOnly)
@@ -458,12 +458,12 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	page4 := setupPageBox(SETUP_PAGE_SPACING_LARGE)
 
 	page4Label := gtk.NewLabel("")
-	page4Label.SetMarkup("<span font='18' weight='bold'>All Set!</span>")
+	page4Label.SetMarkup("<span font='18' weight='bold'>You're done</span>")
 	page4Label.SetHAlign(gtk.AlignStart)
 	page4.Append(page4Label)
 
 	page4SubLabel := gtk.NewLabel("")
-	page4SubLabel.SetMarkup("<span font='11' alpha='80%'>WiiUDownloader is now configured and ready to use. You can start downloading games immediately or adjust settings in the preferences menu.</span>")
+	page4SubLabel.SetMarkup("<span font='11' alpha='80%'>That's everything. Tick the games you want in the list, then press Download Queue. Anything here can be changed later in Settings.</span>")
 	page4SubLabel.SetWrap(true)
 	page4SubLabel.SetHAlign(gtk.AlignStart)
 	page4.Append(page4SubLabel)
@@ -473,7 +473,7 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	page4.Append(spacer4)
 
 	summaryLabel := gtk.NewLabel("")
-	summaryLabel.SetMarkup("<span font='10' weight='600'>Configuration Summary:</span>")
+	summaryLabel.SetMarkup("<span font='10' weight='600'>Your setup:</span>")
 	summaryLabel.SetHAlign(gtk.AlignStart)
 	page4.Append(summaryLabel)
 
@@ -489,12 +489,12 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	summaryBox.Append(summaryRegions)
 
 	summaryPlatforms := gtk.NewLabel("")
-	summaryPlatforms.SetMarkup("<span font='10' alpha='85%'>✓ Platforms: CEMU + Wii U</span>")
+	summaryPlatforms.SetMarkup("<span font='10' alpha='85%'>✓ Playing on: Cemu + Wii U</span>")
 	summaryPlatforms.SetHAlign(gtk.AlignStart)
 	summaryBox.Append(summaryPlatforms)
 
 	summaryDownloads := gtk.NewLabel("")
-	summaryDownloads.SetMarkup("<span font='10' alpha='85%'>✓ Downloads: same as download</span>")
+	summaryDownloads.SetMarkup("<span font='10' alpha='85%'>✓ Downloads go to: </span>")
 	summaryDownloads.SetHAlign(gtk.AlignStart)
 	summaryBox.Append(summaryDownloads)
 
@@ -509,9 +509,9 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	}{
 		{widget: page1, title: "Welcome"},
 		{widget: page2, title: "Regions"},
-		{widget: page3, title: "Platforms"},
-		{widget: pageStorage, title: "Storage"},
-		{widget: page4, title: "Finish"},
+		{widget: page3, title: "Where you'll play"},
+		{widget: pageStorage, title: "Game folders"},
+		{widget: page4, title: "Done"},
 	}
 
 	lastPageIndex := len(pages) - 1
@@ -671,24 +671,24 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 			}
 		case finishStep:
 			setSummaryLabel(summaryRegions, "✓ Regions: ", selectedRegionsSummary(europeCheck.Active(), usaCheck.Active(), japanCheck.Active()))
-			setSummaryLabel(summaryPlatforms, "✓ Platforms: ", selectedPlatformsSummary(cemuCheck.Active(), wiiUCheck.Active()))
+			setSummaryLabel(summaryPlatforms, "✓ Playing on: ", selectedPlatformsSummary(cemuCheck.Active(), wiiUCheck.Active()))
 			cemu := cemuCheck.Active()
 			wiiU := wiiUCheck.Active()
 			lastPath, outputPath := storagePathsForPlatforms(cemu, wiiU, downloadPathEntry.Text(), decryptPathEntry.Text())
 			lastPath = strings.TrimSpace(lastPath)
 			outputPath = strings.TrimSpace(outputPath)
 			if cemu && !wiiU {
-				setSummaryLabel(summaryDownloads, "✓ Games: ", lastPath)
+				setSummaryLabel(summaryDownloads, "✓ Games go to: ", lastPath)
 			} else {
-				setSummaryLabel(summaryDownloads, "✓ Downloads: ", lastPath)
+				setSummaryLabel(summaryDownloads, "✓ Downloads go to: ", lastPath)
 			}
 			summaryDecrypted.SetVisible(false)
 			if cemu && wiiU {
 				decryptedPath := outputPath
 				if decryptedPath == "" && lastPath != "" {
-					decryptedPath = "same as download"
+					decryptedPath = "same folder as downloads"
 				}
-				setSummaryLabel(summaryDecrypted, "✓ Decrypted: ", decryptedPath)
+				setSummaryLabel(summaryDecrypted, "✓ Decrypted games go to: ", decryptedPath)
 			}
 			nextButton.GrabFocus()
 		}
@@ -891,7 +891,7 @@ func selectedRegionsSummary(europe, usa, japan bool) string {
 func selectedPlatformsSummary(cemu, wiiU bool) string {
 	platforms := ""
 	if cemu {
-		platforms += "CEMU"
+		platforms += "Cemu"
 	}
 	if wiiU {
 		if platforms != "" {

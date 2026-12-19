@@ -56,14 +56,14 @@ jobs:
         id: cache-week
         run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
       - name: Cache Go modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: ~/go/pkg/mod
           key: gomod-macos-${{ matrix.os }}-${{ hashFiles('go.sum', 'cmd/WiiUDownloader/go.sum') }}
           restore-keys: gomod-macos-${{ matrix.os }}-
       - name: Cache Go build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: ~/Library/Caches/go-build

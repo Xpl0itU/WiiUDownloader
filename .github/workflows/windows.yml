@@ -63,14 +63,14 @@ jobs:
         shell: bash
         run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
       - name: Cache Go modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: C:\Users\runneradmin\go\pkg\mod
           key: gomod-windows-${{ hashFiles('go.sum', 'cmd/WiiUDownloader/go.sum') }}
           restore-keys: gomod-windows-
       - name: Cache Go build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: C:\Users\runneradmin\AppData\Local\go-build

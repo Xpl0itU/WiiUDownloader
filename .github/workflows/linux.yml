@@ -42,7 +42,7 @@ jobs:
         id: builder
         run: echo "image=ghcr.io/xpl0itu/wiiudownloader-builder:df-$(sha256sum Dockerfile.linux | cut -c1-12)-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         continue-on-error: true
         with:
           registry: ghcr.io
@@ -67,14 +67,14 @@ jobs:
       # Cache steps are continue-on-error: a cache failure must never fail
       # a build.
       - name: Cache Go modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: .gocache/mod
           key: gomod-linux-${{ matrix.arch }}-${{ hashFiles('go.sum', 'cmd/WiiUDownloader/go.sum') }}
           restore-keys: gomod-linux-${{ matrix.arch }}-
       - name: Cache Go build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: .gocache/build
@@ -131,14 +131,14 @@ jobs:
         id: cache-week
         run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
       - name: Cache Go modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: /root/go/pkg/mod
           key: gomod-appimage-${{ matrix.arch }}-${{ hashFiles('go.sum', 'cmd/WiiUDownloader/go.sum') }}
           restore-keys: gomod-appimage-${{ matrix.arch }}-
       - name: Cache Go build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         continue-on-error: true
         with:
           path: /root/.cache/go-build

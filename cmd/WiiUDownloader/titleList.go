@@ -119,13 +119,13 @@ func (mw *MainWindow) buildTitleList() {
 	mw.titleView.AppendColumn(textColumn("Kind", 90,
 		func(row *titleRow) string { return row.kind },
 		func(a, b *titleRow) int { return compareWithNameTieBreak(a, b, a.kind, b.kind) }))
-	mw.titleView.AppendColumn(textColumn("Title ID", 130,
+	mw.titleView.AppendColumn(textColumn("Title ID", 152,
 		func(row *titleRow) string { return row.tidHex },
 		func(a, b *titleRow) int { return compareWithNameTieBreak(a, b, a.tidHex, b.tidHex) }))
 	mw.titleView.AppendColumn(textColumn("Region", 80,
 		func(row *titleRow) string { return row.region },
 		func(a, b *titleRow) int { return compareWithNameTieBreak(a, b, a.region, b.region) }))
-	mw.titleView.AppendColumn(textColumn("Platform", 90,
+	mw.titleView.AppendColumn(textColumn("Platform", 120,
 		func(row *titleRow) string {
 			if row.platform == wiiudownloader.VCPlatformNone {
 				return "Wii U"

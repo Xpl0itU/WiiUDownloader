@@ -468,7 +468,9 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 		return nil
 	}
 
-	return nil
+	// The loop only exits here when every attempt was consumed without a
+	// completed file; that is a failure, never a success.
+	return fmt.Errorf("download failed after %d attempts: %s", maxRetries, downloadURL)
 }
 
 func downloadFile(progressReporter ProgressReporter, client *http.Client, downloadURL, dstPath string, doRetries bool) error {
@@ -673,7 +675,10 @@ func DownloadTitleContents(titleID, outputDirectory string, version int, content
 	}
 
 	if err := g.Wait(); err != nil {
-		if err == errCancel {
+		// A cancellation the user asked for ends the title quietly; an
+		// errCancel that arrives without a cancelled reporter is a real
+		// failure and must not be reported as a successful download.
+		if err == errCancel && isCancelled(progressReporter) {
 			return nil
 		}
 		return err

@@ -1,0 +1,79 @@
+name: Nix
+
+# Same trigger convention as the platform workflows: a tag push (a release)
+# and a push whose head commit message starts with BUILD_NOW both run this
+# job; every other push skips it. It runs no tests — the build is the check.
+#
+# The job keeps flake.nix honest: it builds the package, and if the Go module
+# vendorHash no longer matches go.sum it extracts the hash Nix reports, writes
+# it into flake.nix, proves the build passes with it, and pushes that one-line
+# fix back as a new commit.
+#
+# Where the fix lands:
+# - Branch push (BUILD_NOW): back onto the same branch.
+# - Tag push (a release): the tag itself is immutable and its release
+#   artifacts are built from the tagged tree, so the fix goes onto the
+#   default branch instead — but only when it fast-forwards it (the tag was
+#   cut from the branch tip). If the branch has since moved past the tag,
+#   the fix is left unpushed and the next BUILD_NOW or release refreshes it.
+# The fix commit's message never starts with BUILD_NOW, and pushes made with
+# the workflow token do not trigger workflows anyway, so it cannot loop.
+on:
+  push:
+
+permissions:
+  contents: write
+
+jobs:
+  nix:
+    if: github.ref_type == 'tag' || (github.event.head_commit != null && startsWith(github.event.head_commit.message, 'BUILD_NOW'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+        with:
+          # Full history: the tag path below needs ancestry checks.
+          fetch-depth: 0
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Update vendorHash and build
+        run: |
+          set -e
+          if nix build . --print-build-logs 2>build.log; then
+            echo "vendorHash is current; build passes."
+          else
+            got=$(grep 'got:' build.log | grep -oE 'sha256-[A-Za-z0-9+/=]{44}' | head -1 || true)
+            if [ -z "$got" ]; then
+              echo "::error::nix build failed for a reason other than the vendorHash:"
+              cat build.log
+              exit 1
+            fi
+            echo "Updating vendorHash to $got"
+            sed -i "s|vendorHash = \"sha256-[^\"]*\"|vendorHash = \"$got\"|" flake.nix
+            nix build . --print-build-logs
+          fi
+      - name: Commit vendorHash update
+        run: |
+          if git diff --quiet -- flake.nix; then
+            echo "flake.nix unchanged."
+            exit 0
+          fi
+          git config user.name "Xpl0itU"
+          git config user.email "24777100+Xpl0itU@users.noreply.github.com"
+          git add flake.nix
+          git commit -m "Update nix vendorHash"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            target="${{ github.event.repository.default_branch }}"
+            git fetch origin "$target"
+            if git merge-base --is-ancestor "origin/$target" HEAD; then
+              git push origin "HEAD:$target"
+              echo "vendorHash fix pushed to $target."
+            else
+              echo "::notice::$target has moved past this tag; vendorHash fix not pushed."
+            fi
+          else
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

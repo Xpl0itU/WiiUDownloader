@@ -385,6 +385,38 @@ func (mw *MainWindow) BuildUI() {
 	tophBox.Append(mw.searchEntry)
 	mainvBox.Append(tophBox)
 
+	// Region filters sit with the other filters, in their own row under the
+	// toolbar, instead of down by the download options.
+	regionRow := gtk.NewBox(gtk.OrientationHorizontal, 12)
+	regionRow.SetMarginTop(8)
+	regionLabel := gtk.NewLabel("Regions:")
+	regionLabel.AddCSSClass("dim-label")
+	regionRow.Append(regionLabel)
+
+	europeButton := gtk.NewCheckButtonWithLabel("Europe")
+	mw.europeRegionCheckbox = europeButton
+	mw.europeRegionToggleHandle = europeButton.ConnectToggled(func() {
+		mw.onRegionChange(europeButton, wiiudownloader.MCP_REGION_EUROPE)
+	})
+	regionRow.Append(europeButton)
+
+	usaButton := gtk.NewCheckButtonWithLabel("USA")
+	mw.usaRegionCheckbox = usaButton
+	mw.usaRegionToggleHandle = usaButton.ConnectToggled(func() {
+		mw.onRegionChange(usaButton, wiiudownloader.MCP_REGION_USA)
+	})
+	regionRow.Append(usaButton)
+
+	japanButton := gtk.NewCheckButtonWithLabel("Japan")
+	mw.japanRegionCheckbox = japanButton
+	mw.japanRegionToggleHandle = japanButton.ConnectToggled(func() {
+		mw.onRegionChange(japanButton, wiiudownloader.MCP_REGION_JAPAN)
+	})
+	regionRow.Append(japanButton)
+
+	mainvBox.Append(regionRow)
+	mw.syncRegionCheckboxes()
+
 	scrollable := gtk.NewScrolledWindow()
 	scrollable.SetPolicy(gtk.PolicyAutomatic, gtk.PolicyAutomatic)
 	scrollable.SetVExpand(true)
@@ -442,32 +474,6 @@ func (mw *MainWindow) BuildUI() {
 	bottomSpacer := gtk.NewBox(gtk.OrientationHorizontal, 0)
 	bottomSpacer.SetHExpand(true)
 	bottomhBox.Append(bottomSpacer)
-
-	regionBox := gtk.NewBox(gtk.OrientationHorizontal, 12)
-
-	europeButton := gtk.NewCheckButtonWithLabel("Europe")
-	mw.europeRegionCheckbox = europeButton
-	mw.europeRegionToggleHandle = europeButton.ConnectToggled(func() {
-		mw.onRegionChange(europeButton, wiiudownloader.MCP_REGION_EUROPE)
-	})
-	regionBox.Append(europeButton)
-
-	usaButton := gtk.NewCheckButtonWithLabel("USA")
-	mw.usaRegionCheckbox = usaButton
-	mw.usaRegionToggleHandle = usaButton.ConnectToggled(func() {
-		mw.onRegionChange(usaButton, wiiudownloader.MCP_REGION_USA)
-	})
-	regionBox.Append(usaButton)
-
-	japanButton := gtk.NewCheckButtonWithLabel("Japan")
-	mw.japanRegionCheckbox = japanButton
-	mw.japanRegionToggleHandle = japanButton.ConnectToggled(func() {
-		mw.onRegionChange(japanButton, wiiudownloader.MCP_REGION_JAPAN)
-	})
-	regionBox.Append(japanButton)
-
-	bottomhBox.Append(regionBox)
-	mw.syncRegionCheckboxes()
 
 	// GtkBox lays out in append order, so appending first keeps the donation bar
 	// above the action bar.

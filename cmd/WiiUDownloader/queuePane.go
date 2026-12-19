@@ -800,7 +800,7 @@ func (qp *QueuePane) Update(doUpdateFunc bool) {
 // queueFixedColumnsWidth is what the always-visible queue columns cost before
 // the name column gets a say.
 const queueFixedColumnsWidth = QUEUE_REGION_COLUMN_WIDTH + QUEUE_KIND_COLUMN_WIDTH +
-	QUEUE_VERSION_COLUMN_WIDTH + QUEUE_SIZE_COLUMN_WIDTH
+	QUEUE_PLATFORM_COLUMN_WIDTH + QUEUE_VERSION_COLUMN_WIDTH + QUEUE_SIZE_COLUMN_WIDTH
 
 // queueNameColumnWidth is the width the name column takes out of a table: what
 // the fixed columns leave, never less than nameMin (the table scrolls instead)

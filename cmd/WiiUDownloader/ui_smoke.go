@@ -1199,7 +1199,7 @@ func runUISmoke() int {
 		// The width rule is the whole behaviour, so pin it on its own first.
 		s.check(queueNameColumnWidth(313, queueFixedColumnsWidth, QUEUE_NAME_MIN_COLUMN_WIDTH, QUEUE_NAME_MAX_AUTO_WIDTH) == QUEUE_NAME_MIN_COLUMN_WIDTH,
 			"a pane too narrow for the fixed columns still keeps the name minimum")
-		s.check(queueNameColumnWidth(573, queueFixedColumnsWidth, QUEUE_NAME_MIN_COLUMN_WIDTH, QUEUE_NAME_MAX_AUTO_WIDTH) == 203,
+		s.check(queueNameColumnWidth(573, queueFixedColumnsWidth, QUEUE_NAME_MIN_COLUMN_WIDTH, QUEUE_NAME_MAX_AUTO_WIDTH) == 157,
 			"a roomy pane gives the name column what the fixed columns leave (got %d)",
 			queueNameColumnWidth(573, queueFixedColumnsWidth, QUEUE_NAME_MIN_COLUMN_WIDTH, QUEUE_NAME_MAX_AUTO_WIDTH))
 		s.check(queueNameColumnWidth(900, queueFixedColumnsWidth, QUEUE_NAME_MIN_COLUMN_WIDTH, QUEUE_NAME_MAX_AUTO_WIDTH) == QUEUE_NAME_MAX_AUTO_WIDTH,

@@ -504,7 +504,7 @@ func (mw *MainWindow) BuildUI() {
 	view.SetContent(splitPane)
 	mw.adwWindow.SetContent(view)
 
-	splitPane.SetPosition(512) // Set default width for QueuePane
+	splitPane.SetPosition(552) // Set default width for QueuePane
 	mw.splitPane = splitPane
 	// The pane's width is what decides which queue columns fit, and it only
 	// changes when the divider moves. The allocation catches up after the

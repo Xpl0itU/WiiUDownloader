@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	MAIN_WINDOW_WIDTH        = 1040
-	MAIN_WINDOW_HEIGHT       = 700
+	MAIN_WINDOW_WIDTH        = 1240
+	MAIN_WINDOW_HEIGHT       = 760
 	SEARCH_ENTRY_WIDTH_CHARS = 14
 	// AdwToolbarView logs "exceeds AdwWindow" instead of propagating its
 	// content's minimum, so the window happily shrinks into a layout that no
@@ -499,7 +499,7 @@ func (mw *MainWindow) BuildUI() {
 	view.SetContent(splitPane)
 	mw.adwWindow.SetContent(view)
 
-	splitPane.SetPosition(280) // Set default width for QueuePane
+	splitPane.SetPosition(430) // Set default width for QueuePane
 	mw.splitPane = splitPane
 	// The pane's width is what decides which queue columns fit, and it only
 	// changes when the divider moves. The allocation catches up after the

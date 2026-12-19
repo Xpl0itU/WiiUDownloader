@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	QUEUE_REGION_COLUMN_WIDTH  = 70
-	QUEUE_KIND_COLUMN_WIDTH    = 90
-	QUEUE_VERSION_COLUMN_WIDTH = 110
-	QUEUE_SIZE_COLUMN_WIDTH    = 100
-	QUEUE_STATUS_COLUMN_WIDTH  = 110
+	QUEUE_REGION_COLUMN_WIDTH  = 60
+	QUEUE_KIND_COLUMN_WIDTH    = 76
+	QUEUE_VERSION_COLUMN_WIDTH = 100
+	QUEUE_SIZE_COLUMN_WIDTH    = 88
+	QUEUE_STATUS_COLUMN_WIDTH  = 92
 	// The name column never drops below this, so a narrow pane scrolls instead of
 	// squeezing the name away entirely.
-	QUEUE_NAME_MIN_COLUMN_WIDTH = 120
+	QUEUE_NAME_MIN_COLUMN_WIDTH = 96
 	// Automatic growth stops here so a wide pane cannot hand the whole table to
 	// the name column. Dragging the header bypasses it.
 	QUEUE_NAME_MAX_AUTO_WIDTH = 320

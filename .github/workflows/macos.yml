@@ -30,15 +30,52 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [*macos-intel-target, *macos-arm-target]
+        include:
+          # Intel builds use MacPorts: Homebrew no longer ships Intel
+          # bottles, so its GTK stack compiles from source there (the job
+          # sat in the dependency step for over an hour). MacPorts still
+          # publishes Intel binary packages. ARM stays on Homebrew.
+          - os: *macos-intel-target
+            deps: macports
+          - os: *macos-arm-target
+            deps: brew
     steps:
       - name: Check out repository code
         uses: actions/checkout@v7
       - name: Install Homebrew Dependencies
+        if: matrix.deps == 'brew'
         uses: tecolicom/actions-use-homebrew-tools@v1
         with:
           tools: create-dmg dylibbundler gtk4 libadwaita librsvg shared-mime-info adwaita-icon-theme gobject-introspection curl
           cache: yes
+      - name: Record Homebrew prefix
+        if: matrix.deps == 'brew'
+        run: echo "DEPS_PREFIX=$(brew --prefix)" >> "$GITHUB_ENV"
+      - name: Install MacPorts
+        if: matrix.deps == 'macports'
+        run: |
+          set -euo pipefail
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          release_url=$(curl -fsSL https://distfiles.macports.org/MacPorts/RELEASE_URL)
+          version=${release_url##*/v}
+          echo "Installing MacPorts $version"
+          curl -fsSLO "https://github.com/macports/macports-base/releases/download/v${version}/MacPorts-${version}-15-Sequoia.pkg"
+          sudo installer -pkg "MacPorts-${version}-15-Sequoia.pkg" -target /
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo /opt/local/bin/port selfupdate; then
+              ok=1
+              break
+            fi
+            echo "port selfupdate attempt $attempt failed; retrying in 10s"
+            sleep 10
+          done
+          [ "$ok" = 1 ] || { echo "::error::port selfupdate failed after 3 attempts"; exit 1; }
+          echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
+      - name: Install MacPorts packages
+        if: matrix.deps == 'macports'
+        run: sudo /opt/local/bin/port -N install gtk4 libadwaita librsvg gobject-introspection adwaita-icon-theme shared-mime-info dylibbundler curl pkgconfig
       - name: Install Go
         uses: actions/setup-go@v7
         with:
@@ -70,9 +107,8 @@ jobs:
           key: gobuild-macos-${{ matrix.os }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('.github/workflows/macos.yml', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
       - name: Build
         run: |
-          BREW_CURL="$(brew --prefix curl 2>/dev/null || echo '')/bin/curl"
-          if [ -x "$BREW_CURL" ]; then
-            CURL_BIN="$BREW_CURL"
+          if [ -n "${DEPS_PREFIX:-}" ] && [ -x "$DEPS_PREFIX/bin/curl" ]; then
+            CURL_BIN="$DEPS_PREFIX/bin/curl"
           else
             CURL_BIN="curl"
           fi

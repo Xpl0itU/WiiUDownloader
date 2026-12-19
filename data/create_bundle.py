@@ -71,10 +71,15 @@ macos_path = os.path.join(contents_path, "MacOS")
 resources_path = os.path.join(contents_path, "Resources")
 lib_path = os.path.join(macos_path, "lib")
 
-try:
-    brew_prefix = subprocess.check_output(["brew", "--prefix"]).decode().strip()
-except:
-    brew_prefix = "/opt/homebrew"
+# The dependency prefix is whatever package manager provided the GTK
+# stack: Homebrew on ARM, MacPorts (/opt/local) on Intel. The workflow
+# passes it as DEPS_PREFIX; fall back to asking Homebrew.
+brew_prefix = os.environ.get("DEPS_PREFIX", "").strip()
+if not brew_prefix:
+    try:
+        brew_prefix = subprocess.check_output(["brew", "--prefix"]).decode().strip()
+    except:
+        brew_prefix = "/opt/homebrew"
 
 search_paths = [os.path.join(brew_prefix, "lib")]
 opt_dir = os.path.join(brew_prefix, "opt")

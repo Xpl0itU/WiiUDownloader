@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 env:
-  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  MACOSX_DEPLOYMENT_TARGET: "13.0"
   MACOS_INTEL_TARGET: &macos-intel-target "macos-15-intel"
   MACOS_ARM_TARGET: &macos-arm-target "macos-14"
 

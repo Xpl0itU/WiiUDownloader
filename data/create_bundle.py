@@ -13,7 +13,7 @@ from bundle_paths import rewrite_binary
 from theme_compat import install_adwaita_compat_aliases
 
 
-MIN_MACOS_VERSION = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "11.0")
+MIN_MACOS_VERSION = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "13.0")
 
 
 def run(cmd):

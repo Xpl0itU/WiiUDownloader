@@ -110,6 +110,8 @@ type MainWindow struct {
 	suggestRelatedContent bool
 	currentRegion         uint8
 	currentCategory       uint8
+	platformFilter        int
+	platformDropDown      *gtk.DropDown
 	client                *http.Client
 	uiBuilt               bool
 	searchTimer           *time.Timer
@@ -159,6 +161,7 @@ func NewMainWindow(client *http.Client, config *Config) *MainWindow {
 		queuePane:          queuePane,
 		searchEntry:        searchEntry,
 		currentRegion:      wiiudownloader.MCP_REGION_EUROPE | wiiudownloader.MCP_REGION_JAPAN | wiiudownloader.MCP_REGION_USA,
+		platformFilter:     -1,
 		lastSearchText:     "",
 		client:             client,
 		supporterCount:     fallbackSupporterCount,
@@ -358,6 +361,21 @@ func (mw *MainWindow) BuildUI() {
 		mw.categoryButtons = append(mw.categoryButtons, button)
 	}
 	tophBox.Append(categoryBox)
+
+	// Platform filter: index 0 is "All platforms"; index n>0 selects
+	// VCPlatform(n-1), so 1 is native Wii U (VCPlatformNone).
+	platformList := gtk.NewStringList([]string{
+		"All platforms", "Wii U", "NES", "SNES", "N64", "GBA",
+		"Nintendo DS", "Wii", "PC Engine", "MSX",
+	})
+	mw.platformDropDown = gtk.NewDropDown(platformList, nil)
+	mw.platformDropDown.SetVAlign(gtk.AlignCenter)
+	mw.platformDropDown.SetTooltipText("Filter titles by platform: native Wii U or the Virtual Console's original console")
+	mw.platformDropDown.Connect("notify::selected", func() {
+		mw.platformFilter = int(mw.platformDropDown.Selected()) - 1
+		mw.refreshTitleFilter()
+	})
+	tophBox.Append(mw.platformDropDown)
 
 	// The search entry is a sibling of the pills in one horizontal box, so it
 	// always renders to their right; a box never wraps onto a second line.

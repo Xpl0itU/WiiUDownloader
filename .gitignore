@@ -9,6 +9,7 @@ main
 out/
 log.txt
 db.go
+vcplatforms.json
 WiiUDownloader.icns
 /WiiUDownloader
 *.syso

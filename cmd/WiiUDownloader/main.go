@@ -56,6 +56,18 @@ func main() {
 		return
 	}
 
+	if importPath, ok, err := parseImportVCArg(os.Args[1:]); ok {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := importVCPlatforms(importPath); err != nil {
+			fmt.Fprintf(os.Stderr, "error importing VC platform table: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	defer func() {
 		if failure := recover(); failure != nil {
 			fmt.Fprintf(os.Stderr, "fatal: %v\n%s\n", failure, debug.Stack())
@@ -75,6 +87,10 @@ func main() {
 
 	if err := loadTitleDatabase(); err != nil && !os.IsNotExist(err) {
 		log.Printf("error loading title database: %v", err)
+	}
+
+	if err := loadVCPlatforms(); err != nil && !os.IsNotExist(err) {
+		log.Printf("error loading VC platform table: %v", err)
 	}
 
 	configureMacOSEnvironment()

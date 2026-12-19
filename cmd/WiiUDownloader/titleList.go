@@ -21,6 +21,7 @@ type titleRow struct {
 	region   string
 	tidHex   string
 	category uint8
+	platform wiiudownloader.VCPlatform
 	inQueue  bool
 }
 
@@ -52,6 +53,7 @@ func (mw *MainWindow) buildTitleList() {
 			region:   wiiudownloader.GetFormattedRegion(entry.Region),
 			tidHex:   key,
 			category: wiiudownloader.GetCategoryFromFormattedCategory(kind),
+			platform: wiiudownloader.VCPlatformForTitle(entry.TitleID),
 			inQueue:  inQueue,
 		}
 		keys = append(keys, key)
@@ -123,6 +125,16 @@ func (mw *MainWindow) buildTitleList() {
 	mw.titleView.AppendColumn(textColumn("Region", 80,
 		func(row *titleRow) string { return row.region },
 		func(a, b *titleRow) int { return compareWithNameTieBreak(a, b, a.region, b.region) }))
+	mw.titleView.AppendColumn(textColumn("Platform", 90,
+		func(row *titleRow) string {
+			if row.platform == wiiudownloader.VCPlatformNone {
+				return "Wii U"
+			}
+			return row.platform.String()
+		},
+		func(a, b *titleRow) int {
+			return compareWithNameTieBreak(a, b, a.platform.String(), b.platform.String())
+		}))
 
 	nameColumn := textColumn("Name", 0,
 		func(row *titleRow) string { return row.entry.Name },
@@ -244,6 +256,12 @@ func (mw *MainWindow) titleMatchesFilter(row *titleRow) bool {
 	}
 
 	if (mw.currentRegion & row.entry.Region) == 0 {
+		return false
+	}
+
+	// platformFilter: -1 = all, otherwise the exact VCPlatform to show
+	// (VCPlatformNone = native Wii U titles only).
+	if mw.platformFilter >= 0 && int(row.platform) != mw.platformFilter {
 		return false
 	}
 

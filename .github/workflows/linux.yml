@@ -81,7 +81,7 @@ jobs:
           key: gobuild-linux-${{ matrix.arch }}-${{ hashFiles('Dockerfile.linux', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
       - name: Build WiiUDownloader (GTK4)
         run: |
-          docker run --rm -v "${PWD}":/project -v "${PWD}/.gocache/build:/root/.cache/go-build" -v "${PWD}/.gocache/mod:/root/go/pkg/mod" builder bash -lc "curl -4 --http1.1 --compressed --retry 5 --retry-delay 3 --retry-all-errors -Lo db.go -H 'User-Agent: NUSspliBuilder/2.2' 'https://napi.v10lator.de/db?t=go' && if grep -q 'var titleEntry =' db.go; then if grep -q 'type TitleEntry struct' db.go; then sed -i '/type TitleEntry struct/,/}/d' db.go; fi && sed -i 's/var titleEntry =/func init() { TitleDatabase =/' db.go && echo '}' >> db.go; fi && go build -C cmd/WiiUDownloader -o ../../WiiUDownloader ."
+          docker run --rm -v "${PWD}":/project -v "${PWD}/.gocache/build:/root/.cache/go-build" -v "${PWD}/.gocache/mod:/root/go/pkg/mod" builder bash -lc "sh scripts/fetch-db.sh && if grep -q 'var titleEntry =' db.go; then if grep -q 'type TitleEntry struct' db.go; then sed -i '/type TitleEntry struct/,/}/d' db.go; fi && sed -i 's/var titleEntry =/func init() { TitleDatabase =/' db.go && echo '}' >> db.go; fi && go build -C cmd/WiiUDownloader -o ../../WiiUDownloader ."
       - name: Verify core module compiles
         run: |
           docker run --rm -v "${PWD}":/project -v "${PWD}/.gocache/build:/root/.cache/go-build" -v "${PWD}/.gocache/mod:/root/go/pkg/mod" builder bash -lc "go build ./..."

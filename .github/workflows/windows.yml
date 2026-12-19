@@ -10,8 +10,11 @@ on:
 permissions:
   contents: write
 
-env:
-  GOPROXY: direct
+# A newer push to the same branch supersedes a build still running for it.
+# Tag pushes are never cancelled: a release must never be left half-published.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   msys2-ucrt64:
@@ -26,14 +29,57 @@ jobs:
         with:
           msystem: UCRT64
           release: true
-          update: true
+          # No full -Syuu here: it re-syncs every database from the mirrors
+          # on every run (and a stalled mirror killed a run in Dec 2026).
+          # The install step below refreshes the databases itself, with
+          # retries; setup-msys2's cache still restores the base snapshot.
+          update: false
           cache: true
-          install: zip git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-gobject-introspection mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-adwaita-icon-theme mingw-w64-ucrt-x86_64-pkg-config mingw-w64-ucrt-x86_64-go mingw-w64-ucrt-x86_64-ntldd-git mingw-w64-ucrt-x86_64-imagemagick curl
+      # One pacman transaction used to be all-or-nothing: a single stalled
+      # mirror failed the whole job. Downloads persist in pacman's cache
+      # between attempts, so retrying resumes where the last attempt stopped.
+      - name: Install MSYS2 packages
+        run: |
+          set -euo pipefail
+          pkgs="zip git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-gobject-introspection mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-adwaita-icon-theme mingw-w64-ucrt-x86_64-pkg-config mingw-w64-ucrt-x86_64-go mingw-w64-ucrt-x86_64-ntldd-git mingw-w64-ucrt-x86_64-imagemagick curl"
+          ok=0
+          for attempt in 1 2 3; do
+            if pacman -Sy --noconfirm && pacman -S --noconfirm --needed $pkgs; then
+              ok=1
+              break
+            fi
+            echo "Package install attempt $attempt failed; retrying in 10s"
+            sleep 10
+          done
+          [ "$ok" = 1 ] || { echo "::error::MSYS2 package install failed after 3 attempts"; exit 1; }
+      # Go caches, split by safety: the module cache holds hash-verified,
+      # immutable downloads, so a prefix restore is fine. The build cache is
+      # keyed exactly (no restore-keys) on this workflow file and both
+      # go.sums plus a weekly rotation, because Go's build cache does not
+      # notice cgo libraries (GTK) changing underneath it. Cache steps are
+      # continue-on-error: a cache failure must never fail a build.
+      - name: Cache week
+        id: cache-week
+        shell: bash
+        run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: C:\Users\runneradmin\go\pkg\mod
+          key: gomod-windows-${{ hashFiles('go.sum', 'cmd/WiiUDownloader/go.sum') }}
+          restore-keys: gomod-windows-
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: C:\Users\runneradmin\AppData\Local\go-build
+          key: gobuild-windows-${{ steps.cache-week.outputs.week }}-${{ hashFiles('.github/workflows/windows.yml', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
       - name: Build
         run: |
           go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
           export PATH=$PATH:$(cygpath -u $(go env GOPATH)/bin)
-          curl --compressed -Lo db.go -H "User-Agent: NUSspliBuilder/2.2" "https://napi.v10lator.de/db?t=go"
+          curl -4 --compressed --retry 5 --retry-delay 3 --retry-all-errors -Lo db.go -H "User-Agent: NUSspliBuilder/2.2" "https://napi.v10lator.de/db?t=go"
           if grep -q "var titleEntry =" db.go; then
             if grep -q "type TitleEntry struct" db.go; then
               sed -i '/type TitleEntry struct/,/}/d' db.go

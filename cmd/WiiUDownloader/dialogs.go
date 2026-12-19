@@ -134,7 +134,10 @@ func chooseFolder(parent *gtk.Window, title, startDir string, onSelected func(pa
 	retainFileDialog(dialog)
 	dialog.SetTitle(title)
 	dialog.SetModal(true)
-	if startDir != "" {
+	// A start folder that no longer exists (or is a quoted path saved by an
+	// older build) must not reach the native dialog: on Windows that is
+	// what crashed the chooser. Fall back to the dialog's default folder.
+	if startDir = cleanPathInput(startDir); isValidPath(startDir) {
 		dialog.SetInitialFolder(gio.NewFileForPath(startDir))
 	}
 	dialog.SelectFolder(context.Background(), parent, func(res gio.AsyncResulter) {
@@ -155,7 +158,10 @@ func chooseFolders(parent *gtk.Window, title, startDir string, onSelected func(p
 	retainFileDialog(dialog)
 	dialog.SetTitle(title)
 	dialog.SetModal(true)
-	if startDir != "" {
+	// A start folder that no longer exists (or is a quoted path saved by an
+	// older build) must not reach the native dialog: on Windows that is
+	// what crashed the chooser. Fall back to the dialog's default folder.
+	if startDir = cleanPathInput(startDir); isValidPath(startDir) {
 		dialog.SetInitialFolder(gio.NewFileForPath(startDir))
 	}
 	dialog.SelectMultipleFolders(context.Background(), parent, func(res gio.AsyncResulter) {

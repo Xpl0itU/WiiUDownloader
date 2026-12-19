@@ -174,7 +174,7 @@ func NewConfigWindow(config *Config) (*ConfigWindow, error) {
 
 	saveButton.ConnectClicked(func() {
 		config.DarkMode = darkModeRow.Active()
-		newPath := downloadPathRow.Text()
+		newPath := cleanPathInput(downloadPathRow.Text())
 		if newPath != "" && !isValidPath(newPath) {
 			showAlert(parentWindow, WINDOW_TITLE_PREFIX+"Error", INVALID_DOWNLOAD_PATH_ERROR_MESSAGE)
 			return
@@ -186,7 +186,7 @@ func NewConfigWindow(config *Config) (*ConfigWindow, error) {
 		config.SuggestRelatedContent = suggestRelatedRow.Active()
 		config.ShowDonationBar = showDonationBarRow.Active()
 		config.GetSizeOnQueue = getSizeOnQueueRow.Active()
-		config.DecryptOutputPath = decryptPathRow.Text()
+		config.DecryptOutputPath = cleanPathInput(decryptPathRow.Text())
 
 		setButtonsSensitive(false, saveButton, closeButton)
 

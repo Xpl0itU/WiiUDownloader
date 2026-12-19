@@ -94,7 +94,20 @@ func applyStyling() {
 	gtk.StyleContextAddProviderForDisplay(display, provider, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 }
 
+// cleanPathInput normalizes a path the user typed or pasted: Windows
+// Explorer's "Copy as path" wraps the path in double quotes, and a quoted
+// path names no real directory, so strip one surrounding quote pair and any
+// surrounding whitespace.
+func cleanPathInput(path string) string {
+	path = strings.TrimSpace(path)
+	if len(path) >= 2 && path[0] == '"' && path[len(path)-1] == '"' {
+		path = strings.TrimSpace(path[1 : len(path)-1])
+	}
+	return path
+}
+
 func isValidPath(path string) bool {
+	path = cleanPathInput(path)
 	if path == "" {
 		return false
 	}

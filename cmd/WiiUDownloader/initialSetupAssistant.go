@@ -736,6 +736,8 @@ func platformSelectionToConfig(cemu, wiiU bool) (decryptContents, deleteEncrypte
 }
 
 func storagePathsForPlatforms(cemu, wiiU bool, downloadPath, decryptPath string) (lastSelectedPath, decryptOutputPath string) {
+	downloadPath = cleanPathInput(downloadPath)
+	decryptPath = cleanPathInput(decryptPath)
 	if cemu && !wiiU {
 		return decryptPath, ""
 	}

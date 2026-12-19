@@ -115,6 +115,11 @@ func loadConfig() (*Config, error) {
 			globalConfig = getDefaultConfig()
 		}
 
+		// Heal paths saved by older builds or pasted from Explorer's
+		// "Copy as path", which arrive wrapped in double quotes.
+		globalConfig.LastSelectedPath = cleanPathInput(globalConfig.LastSelectedPath)
+		globalConfig.DecryptOutputPath = cleanPathInput(globalConfig.DecryptOutputPath)
+
 		if normalized := normalizeRegionMask(globalConfig.SelectedRegion); normalized != globalConfig.SelectedRegion {
 			log.Printf("Warning: invalid region %d, resetting to default", globalConfig.SelectedRegion)
 			globalConfig.SelectedRegion = normalized

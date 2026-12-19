@@ -10,10 +10,17 @@ on:
 permissions:
   contents: write
 
+# A newer push to the same branch supersedes a build still running for it.
+# Tag pushes are never cancelled: a release must never be left half-published.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 env:
   MACOSX_DEPLOYMENT_TARGET: "13.0"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
   MACOS_INTEL_TARGET: &macos-intel-target "macos-15-intel"
-  MACOS_ARM_TARGET: &macos-arm-target "macos-14"
+  MACOS_ARM_TARGET: &macos-arm-target "macos-15"
 
 jobs:
   build:
@@ -37,9 +44,30 @@ jobs:
         with:
           go-version: "1.27.5"
           check-latest: true
-          cache-dependency-path: |
-            go.sum
-            cmd/WiiUDownloader/go.sum
+          cache: false
+      # Go caches, split by safety: the module cache holds hash-verified,
+      # immutable downloads, so a prefix restore is fine. The build cache is
+      # keyed exactly (no restore-keys) on the workflow file and both go.sums
+      # plus a weekly rotation, because Go's build cache does not notice cgo
+      # libraries (GTK) changing underneath it; a loose key could silently
+      # reuse objects compiled against last week's brew GTK. Cache steps are
+      # continue-on-error: a cache failure must never fail a build.
+      - name: Cache week
+        id: cache-week
+        run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-macos-${{ matrix.os }}-${{ hashFiles('go.sum', 'cmd/WiiUDownloader/go.sum') }}
+          restore-keys: gomod-macos-${{ matrix.os }}-
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/Library/Caches/go-build
+          key: gobuild-macos-${{ matrix.os }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('.github/workflows/macos.yml', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
       - name: Build
         run: |
           BREW_CURL="$(brew --prefix curl 2>/dev/null || echo '')/bin/curl"
@@ -71,7 +99,7 @@ jobs:
   release:
     name: Universal binary
     if: github.ref_type == 'tag' || (github.event.head_commit != null && startsWith(github.event.head_commit.message, 'BUILD_NOW'))
-    runs-on: macos-14
+    runs-on: macos-15
     needs: build
     steps:
       - name: Check out repository code

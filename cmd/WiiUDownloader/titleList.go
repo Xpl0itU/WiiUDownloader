@@ -259,9 +259,10 @@ func (mw *MainWindow) titleMatchesFilter(row *titleRow) bool {
 		return false
 	}
 
-	// platformFilter: -1 = all, otherwise the exact VCPlatform to show
-	// (VCPlatformNone = native Wii U titles only).
-	if mw.platformFilter >= 0 && int(row.platform) != mw.platformFilter {
+	// Platform multi-select: an empty selection shows every platform,
+	// otherwise a title passes when its platform is one of the selected
+	// ones (VCPlatformNone = native Wii U titles).
+	if len(mw.platformSelection) > 0 && !mw.platformSelection[row.platform] {
 		return false
 	}
 

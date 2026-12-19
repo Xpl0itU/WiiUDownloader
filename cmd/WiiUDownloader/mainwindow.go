@@ -110,8 +110,11 @@ type MainWindow struct {
 	suggestRelatedContent bool
 	currentRegion         uint8
 	currentCategory       uint8
-	platformFilter        int
-	platformDropDown      *gtk.DropDown
+	platformSelection     map[wiiudownloader.VCPlatform]bool
+	platformButton        *gtk.MenuButton
+	platformChecks        map[wiiudownloader.VCPlatform]*gtk.CheckButton
+	platformClearButton   *gtk.Button
+	platformUpdating      bool
 	client                *http.Client
 	uiBuilt               bool
 	searchTimer           *time.Timer
@@ -161,7 +164,7 @@ func NewMainWindow(client *http.Client, config *Config) *MainWindow {
 		queuePane:          queuePane,
 		searchEntry:        searchEntry,
 		currentRegion:      wiiudownloader.MCP_REGION_EUROPE | wiiudownloader.MCP_REGION_JAPAN | wiiudownloader.MCP_REGION_USA,
-		platformFilter:     -1,
+		platformSelection:  make(map[wiiudownloader.VCPlatform]bool),
 		lastSearchText:     "",
 		client:             client,
 		supporterCount:     fallbackSupporterCount,
@@ -362,20 +365,8 @@ func (mw *MainWindow) BuildUI() {
 	}
 	tophBox.Append(categoryBox)
 
-	// Platform filter: index 0 is "All platforms"; index n>0 selects
-	// VCPlatform(n-1), so 1 is native Wii U (VCPlatformNone).
-	platformList := gtk.NewStringList([]string{
-		"All platforms", "Wii U", "NES", "SNES", "N64", "GBA",
-		"Nintendo DS", "Wii", "PC Engine", "MSX",
-	})
-	mw.platformDropDown = gtk.NewDropDown(platformList, nil)
-	mw.platformDropDown.SetVAlign(gtk.AlignCenter)
-	mw.platformDropDown.SetTooltipText("Filter titles by platform: native Wii U or the Virtual Console's original console")
-	mw.platformDropDown.Connect("notify::selected", func() {
-		mw.platformFilter = int(mw.platformDropDown.Selected()) - 1
-		mw.refreshTitleFilter()
-	})
-	tophBox.Append(mw.platformDropDown)
+	// The platform filter lives in the filter row below with the region
+	// filters, so this row only carries the category pills and the search.
 
 	// The search entry is a sibling of the pills in one horizontal box, so it
 	// always renders to their right; a box never wraps onto a second line.
@@ -385,8 +376,9 @@ func (mw *MainWindow) BuildUI() {
 	tophBox.Append(mw.searchEntry)
 	mainvBox.Append(tophBox)
 
-	// Region filters sit with the other filters, in their own row under the
-	// toolbar, instead of down by the download options.
+	// All the filters sit in one row under the toolbar: the region
+	// checkboxes and the platform multi-select, instead of being split
+	// between the top and the bottom of the window.
 	regionRow := gtk.NewBox(gtk.OrientationHorizontal, 12)
 	regionRow.SetMarginTop(8)
 	regionLabel := gtk.NewLabel("Regions:")
@@ -414,6 +406,13 @@ func (mw *MainWindow) BuildUI() {
 	})
 	regionRow.Append(japanButton)
 
+	regionRow.Append(gtk.NewSeparator(gtk.OrientationVertical))
+
+	platformLabel := gtk.NewLabel("Platform:")
+	platformLabel.AddCSSClass("dim-label")
+	regionRow.Append(platformLabel)
+	regionRow.Append(mw.buildPlatformFilter())
+
 	mainvBox.Append(regionRow)
 	mw.syncRegionCheckboxes()
 
@@ -426,7 +425,7 @@ func (mw *MainWindow) BuildUI() {
 	statusPage := adw.NewStatusPage()
 	statusPage.SetIconName("edit-find-symbolic")
 	statusPage.SetTitle("No titles match")
-	statusPage.SetDescription("Try a different search term, or pick another category or region.")
+	statusPage.SetDescription("Try a different search term, or pick another category, region or platform.")
 	statusPage.SetVisible(false)
 	mw.titleStatusPage = statusPage
 
@@ -705,6 +704,138 @@ func (mw *MainWindow) applyRegionSelection(regionMask uint8) {
 	mw.currentRegion = regionMask
 	mw.syncRegionCheckboxes()
 	mw.refreshTitleFilter()
+}
+
+// platformMenuEntries is the platform filter's option list, in menu order.
+// VCPlatformNone is native Wii U; its String() is empty, so the label is
+// given explicitly here.
+var platformMenuEntries = []struct {
+	platform wiiudownloader.VCPlatform
+	label    string
+}{
+	{wiiudownloader.VCPlatformNone, "Wii U"},
+	{wiiudownloader.VCPlatformNES, "NES"},
+	{wiiudownloader.VCPlatformSNES, "SNES"},
+	{wiiudownloader.VCPlatformN64, "N64"},
+	{wiiudownloader.VCPlatformGBA, "GBA"},
+	{wiiudownloader.VCPlatformDS, "Nintendo DS"},
+	{wiiudownloader.VCPlatformWii, "Wii"},
+	{wiiudownloader.VCPlatformPCEngine, "PC Engine"},
+	{wiiudownloader.VCPlatformMSX, "MSX"},
+}
+
+// buildPlatformFilter builds the platform filter as a menu button with a
+// checkbox popover, following the standard multi-select pattern: real
+// checkboxes, the popover stays open while options are toggled (it closes
+// on Escape or a click outside, like any popover), results apply instantly,
+// and the button label always shows the current selection. An empty
+// selection means no platform filtering, the same rule the region
+// checkboxes use. The list is height-capped and scrolls, so it can never
+// grow past the window however many platforms are added.
+func (mw *MainWindow) buildPlatformFilter() *gtk.MenuButton {
+	button := gtk.NewMenuButton()
+	mw.platformButton = button
+	button.SetVAlign(gtk.AlignCenter)
+	button.SetTooltipText("Filter titles by platform: native Wii U or the Virtual Console's original console")
+
+	content := gtk.NewBox(gtk.OrientationVertical, 6)
+	content.SetMarginStart(6)
+	content.SetMarginEnd(6)
+	content.SetMarginTop(6)
+	content.SetMarginBottom(6)
+
+	header := gtk.NewBox(gtk.OrientationHorizontal, 12)
+	headerLabel := gtk.NewLabel("Platforms")
+	headerLabel.AddCSSClass("heading")
+	header.Append(headerLabel)
+	headerSpacer := gtk.NewLabel("")
+	headerSpacer.SetHExpand(true)
+	header.Append(headerSpacer)
+	clearButton := gtk.NewButtonWithLabel("Clear")
+	clearButton.AddCSSClass("flat")
+	clearButton.SetSensitive(false)
+	mw.platformClearButton = clearButton
+	clearButton.ConnectClicked(func() {
+		mw.platformUpdating = true
+		for _, check := range mw.platformChecks {
+			check.SetActive(false)
+		}
+		mw.platformUpdating = false
+		mw.platformSelection = make(map[wiiudownloader.VCPlatform]bool)
+		mw.updatePlatformButton()
+		mw.refreshTitleFilter()
+	})
+	header.Append(clearButton)
+	content.Append(header)
+
+	list := gtk.NewBox(gtk.OrientationVertical, 2)
+	mw.platformChecks = make(map[wiiudownloader.VCPlatform]*gtk.CheckButton)
+	for _, entry := range platformMenuEntries {
+		entry := entry
+		check := gtk.NewCheckButtonWithLabel(entry.label)
+		check.AddCSSClass("platform-check")
+		check.ConnectToggled(func() {
+			if mw.platformUpdating {
+				return
+			}
+			if check.Active() {
+				mw.platformSelection[entry.platform] = true
+			} else {
+				delete(mw.platformSelection, entry.platform)
+			}
+			mw.updatePlatformButton()
+			mw.refreshTitleFilter()
+		})
+		mw.platformChecks[entry.platform] = check
+		list.Append(check)
+	}
+
+	scroll := gtk.NewScrolledWindow()
+	scroll.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
+	scroll.SetMaxContentHeight(252)
+	scroll.SetPropagateNaturalHeight(true)
+	scroll.SetMinContentWidth(216)
+	scroll.SetChild(list)
+	content.Append(scroll)
+
+	popover := gtk.NewPopover()
+	popover.SetChild(content)
+	button.SetPopover(popover)
+
+	mw.updatePlatformButton()
+	return button
+}
+
+// updatePlatformButton reflects the current selection in the filter
+// button's label and the popover's Clear button: no selection reads
+// "All platforms", one reads as that platform's name, and more read as
+// the first selected platform plus how many others are selected.
+func (mw *MainWindow) updatePlatformButton() {
+	if mw.platformButton == nil {
+		return
+	}
+	selected := len(mw.platformSelection)
+	switch {
+	case selected == 0:
+		mw.platformButton.SetLabel("All platforms")
+	case selected == 1:
+		for _, entry := range platformMenuEntries {
+			if mw.platformSelection[entry.platform] {
+				mw.platformButton.SetLabel(entry.label)
+				break
+			}
+		}
+	default:
+		for _, entry := range platformMenuEntries {
+			if mw.platformSelection[entry.platform] {
+				mw.platformButton.SetLabel(fmt.Sprintf("%s +%d", entry.label, selected-1))
+				break
+			}
+		}
+	}
+	if mw.platformClearButton != nil {
+		mw.platformClearButton.SetSensitive(selected > 0)
+	}
 }
 
 func (mw *MainWindow) syncRegionCheckboxes() {

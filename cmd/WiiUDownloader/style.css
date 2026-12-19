@@ -20,6 +20,15 @@ button.category-toggle {
 checkbutton {
 	padding: 4px 8px;
 }
+/* Platform filter popover rows: menu-sized targets with a hover wash, so
+   the checkbox list reads as a menu rather than a form. */
+checkbutton.platform-check {
+	padding: 6px 10px;
+	border-radius: 6px;
+}
+checkbutton.platform-check:hover {
+	background-color: alpha(currentColor, 0.08);
+}
 /* File picker folder arrow. Its natural width has to stay inside the row's
    fixed arrow slot: a row laid out wider because it carries an arrow shifts
    every widget after it, so files stop lining up one step inside their folder. */

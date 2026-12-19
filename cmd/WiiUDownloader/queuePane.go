@@ -13,11 +13,12 @@ import (
 )
 
 const (
-	QUEUE_REGION_COLUMN_WIDTH  = 60
-	QUEUE_KIND_COLUMN_WIDTH    = 76
-	QUEUE_VERSION_COLUMN_WIDTH = 100
-	QUEUE_SIZE_COLUMN_WIDTH    = 88
-	QUEUE_STATUS_COLUMN_WIDTH  = 92
+	QUEUE_REGION_COLUMN_WIDTH   = 60
+	QUEUE_KIND_COLUMN_WIDTH     = 76
+	QUEUE_PLATFORM_COLUMN_WIDTH = 104
+	QUEUE_VERSION_COLUMN_WIDTH  = 92
+	QUEUE_SIZE_COLUMN_WIDTH     = 84
+	QUEUE_STATUS_COLUMN_WIDTH   = 92
 	// The name column never drops below this, so a narrow pane scrolls instead of
 	// squeezing the name away entirely.
 	QUEUE_NAME_MIN_COLUMN_WIDTH = 96
@@ -155,6 +156,13 @@ func NewQueuePane() (*QueuePane, error) {
 	}))
 	queuePane.columnView.AppendColumn(textColumn("Kind", QUEUE_KIND_COLUMN_WIDTH, func(row *queueRow) string {
 		return wiiudownloader.GetFormattedKind(row.entry.TitleID)
+	}))
+	queuePane.columnView.AppendColumn(textColumn("Platform", QUEUE_PLATFORM_COLUMN_WIDTH, func(row *queueRow) string {
+		platform := wiiudownloader.VCPlatformForTitle(row.entry.TitleID)
+		if platform == wiiudownloader.VCPlatformNone {
+			return "Wii U"
+		}
+		return platform.String()
 	}))
 	queuePane.columnView.AppendColumn(queuePane.newVersionColumn())
 	queuePane.columnView.AppendColumn(textColumn("Size", QUEUE_SIZE_COLUMN_WIDTH, func(row *queueRow) string {

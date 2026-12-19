@@ -105,15 +105,32 @@ jobs:
         with:
           path: ~/Library/Caches/go-build
           key: gobuild-macos-${{ matrix.os }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('.github/workflows/macos.yml', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
-      - name: Build
+      - name: Restore title DB cache
+        id: titledb-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: db.go
+          key: titledb-v1-${{ steps.cache-week.outputs.week }}
+          restore-keys: titledb-v1-
+      - name: Fetch title DB
         run: |
           if [ -n "${DEPS_PREFIX:-}" ] && [ -x "$DEPS_PREFIX/bin/curl" ]; then
             CURL_BIN="$DEPS_PREFIX/bin/curl"
           else
             CURL_BIN="curl"
           fi
-
           sh scripts/fetch-db.sh "$CURL_BIN"
+      - name: Save title DB cache
+        if: steps.titledb-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: db.go
+          key: titledb-v1-${{ steps.cache-week.outputs.week }}
+      - name: Build
+        run: |
+          [ -s db.go ] || { echo "::error::db.go missing (title DB fetch step failed)"; exit 1; }
           if grep -q "var titleEntry =" db.go; then
             if grep -q "type TitleEntry struct" db.go; then
               sed -i '' '/type TitleEntry struct/,/}/d' db.go

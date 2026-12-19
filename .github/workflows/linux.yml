@@ -66,6 +66,9 @@ jobs:
       # toolchain, so a GTK bump always starts from a cold build cache.
       # Cache steps are continue-on-error: a cache failure must never fail
       # a build.
+      - name: Cache week
+        id: cache-week
+        run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
       - name: Cache Go modules
         uses: actions/cache@v5
         continue-on-error: true
@@ -79,6 +82,23 @@ jobs:
         with:
           path: .gocache/build
           key: gobuild-linux-${{ matrix.arch }}-${{ hashFiles('Dockerfile.linux', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
+      - name: Restore title DB cache
+        id: titledb-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: db.go
+          key: titledb-v1-${{ steps.cache-week.outputs.week }}
+          restore-keys: titledb-v1-
+      - name: Fetch title DB
+        run: sh scripts/fetch-db.sh
+      - name: Save title DB cache
+        if: steps.titledb-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: db.go
+          key: titledb-v1-${{ steps.cache-week.outputs.week }}
       - name: Build WiiUDownloader (GTK4)
         run: |
           docker run --rm -v "${PWD}":/project -v "${PWD}/.gocache/build:/root/.cache/go-build" -v "${PWD}/.gocache/mod:/root/go/pkg/mod" builder bash -lc "sh scripts/fetch-db.sh && if grep -q 'var titleEntry =' db.go; then if grep -q 'type TitleEntry struct' db.go; then sed -i '/type TitleEntry struct/,/}/d' db.go; fi && sed -i 's/var titleEntry =/func init() { TitleDatabase =/' db.go && echo '}' >> db.go; fi && go build -C cmd/WiiUDownloader -o ../../WiiUDownloader ."
@@ -143,6 +163,23 @@ jobs:
         with:
           path: /root/.cache/go-build
           key: gobuild-appimage-${{ matrix.arch }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('packaging/appimage/get-dependencies.sh', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
+      - name: Restore title DB cache
+        id: titledb-restore
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: db.go
+          key: titledb-v1-${{ steps.cache-week.outputs.week }}
+          restore-keys: titledb-v1-
+      - name: Fetch title DB
+        run: sh scripts/fetch-db.sh
+      - name: Save title DB cache
+        if: steps.titledb-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: db.go
+          key: titledb-v1-${{ steps.cache-week.outputs.week }}
       - name: Install dependencies
         run: /bin/sh ./packaging/appimage/get-dependencies.sh
       - name: Make AppImage

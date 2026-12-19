@@ -24,6 +24,12 @@ on:
 permissions:
   contents: write
 
+# A newer push to the same branch supersedes a check still running for it.
+# Tag pushes are never cancelled: a release must never be left half-published.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
   nix:
     if: github.ref_type == 'tag' || (github.event.head_commit != null && startsWith(github.event.head_commit.message, 'BUILD_NOW'))
@@ -39,6 +45,13 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+      # Reuse store paths across runs via the Actions cache. Nix store paths
+      # are content-addressed and signature-checked, so a cache hit can only
+      # ever serve the exact output a local build would produce.
+      - name: Magic Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          diagnostic-endpoint: ""
       - name: Update vendorHash and build
         run: |
           set -e

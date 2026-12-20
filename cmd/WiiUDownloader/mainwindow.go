@@ -739,11 +739,11 @@ func (mw *MainWindow) buildPlatformFilter() *gtk.MenuButton {
 	button.SetVAlign(gtk.AlignCenter)
 	button.SetTooltipText("Filter titles by platform: native Wii U or the Virtual Console's original console")
 
-	content := gtk.NewBox(gtk.OrientationVertical, 8)
-	content.SetMarginStart(10)
-	content.SetMarginEnd(10)
-	content.SetMarginTop(10)
-	content.SetMarginBottom(10)
+	content := gtk.NewBox(gtk.OrientationVertical, 6)
+	content.SetMarginStart(6)
+	content.SetMarginEnd(6)
+	content.SetMarginTop(6)
+	content.SetMarginBottom(6)
 
 	header := gtk.NewBox(gtk.OrientationHorizontal, 12)
 	headerLabel := gtk.NewLabel("Platforms")
@@ -802,7 +802,7 @@ func (mw *MainWindow) buildPlatformFilter() *gtk.MenuButton {
 	scroll.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
 	scroll.SetMaxContentHeight(252)
 	scroll.SetPropagateNaturalHeight(true)
-	scroll.SetMinContentWidth(232)
+	scroll.SetMinContentWidth(224)
 	scroll.SetChild(list)
 	content.Append(scroll)
 

@@ -36,8 +36,8 @@ popover.platform-popover scrolledwindow viewport {
 /* Platform filter popover rows: menu-sized targets with a hover wash, so
    the checkbox list reads as a menu rather than a form. */
 checkbutton.platform-check {
-	padding: 8px 12px;
-	border-radius: 8px;
+	padding: 5px 10px;
+	border-radius: 6px;
 }
 checkbutton.platform-check:hover {
 	background-color: alpha(currentColor, 0.08);

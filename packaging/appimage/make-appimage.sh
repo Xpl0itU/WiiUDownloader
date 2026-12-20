@@ -41,9 +41,17 @@ mkdir -p "$OUTPATH"
 # a broken release. appimagetool normally emits it from UPINFO; make it anyway
 # if it did not, then fail rather than publish an AppImage that cannot update.
 appimage=$(echo ./dist/*.AppImage)
+# Both appimagetool and zsyncmake write the .zsync into the working
+# directory instead of next to the AppImage; move it where it belongs.
+if [ ! -f "$appimage.zsync" ] && [ -f "./$OUTNAME.zsync" ]; then
+	mv "./$OUTNAME.zsync" "$appimage.zsync"
+fi
 if [ ! -f "$appimage.zsync" ]; then
 	echo "appimagetool produced no .zsync, generating one with zsyncmake..."
 	zsyncmake -u "${appimage##*/}" "$appimage"
+	if [ ! -f "$appimage.zsync" ] && [ -f "./$OUTNAME.zsync" ]; then
+		mv "./$OUTNAME.zsync" "$appimage.zsync"
+	fi
 fi
 if [ ! -f "$appimage.zsync" ]; then
 	echo "ERROR: $appimage.zsync is missing; the self-updater would never find an update" >&2

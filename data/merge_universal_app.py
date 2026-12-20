@@ -104,6 +104,21 @@ def merge_apps(intel_app, arm_app, output_app):
                             )
                     else:
                         print(f"Warning: {rel_path} missing in one architecture.")
+        # The walk above only sees files the ARM bundle has. A dylib that
+        # only the Intel bundle carries (the two legs' dependency sets are
+        # not identical: different providers, different backends) would
+        # never reach the output, and the Intel slice would point at a
+        # library the bundle does not have. Copy those in as-is: the file
+        # stays single-arch, but only the Intel slice references it.
+        for root, dirs, files in os.walk(intel_lib_dir):
+            for file in files:
+                if file.endswith(".dylib") or file.endswith(".so"):
+                    rel_path = os.path.relpath(os.path.join(root, file), intel_lib_dir)
+                    out_dylib = os.path.join(out_lib_dir, rel_path)
+                    if not os.path.exists(out_dylib):
+                        print(f"Copying Intel-only binary: {rel_path}")
+                        os.makedirs(os.path.dirname(out_dylib), exist_ok=True)
+                        shutil.copy2(os.path.join(root, file), out_dylib, follow_symlinks=False)
     else:
         print("No lib directory found, skipping dylib merge.")
 

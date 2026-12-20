@@ -20,7 +20,7 @@ if [ -z "$MSYSTEM_PREFIX" ]; then
 fi
 
 echo "Installing tools..."
-go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
+go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0
 
 if [ ! -f db.go ]; then
     echo "Fetching title database..."
@@ -42,7 +42,12 @@ else
 fi
 
 echo "Building WiiUDownloader..."
-(cd cmd/WiiUDownloader && go generate && GOARCH=amd64 go build -ldflags="-H=windowsgui" -o ../../main.exe .)
+# go generate feeds goversioninfo the .ico that the ImageMagick step above
+# may have skipped; without the icon there is nothing to generate.
+if [ -f cmd/WiiUDownloader/WiiUDownloader.ico ]; then
+    (cd cmd/WiiUDownloader && go generate)
+fi
+(cd cmd/WiiUDownloader && GOARCH=amd64 go build -ldflags="-H=windowsgui" -o ../../main.exe .)
 
 if [ "$MODE" = "--run" ]; then
     exec ./main.exe

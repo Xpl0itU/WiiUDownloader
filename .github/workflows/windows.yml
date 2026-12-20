@@ -94,7 +94,7 @@ jobs:
           key: titledb-v1-${{ steps.cache-week.outputs.week }}
       - name: Build
         run: |
-          go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
+          go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0
           export PATH=$PATH:$(cygpath -u $(go env GOPATH)/bin)
           [ -s db.go ] || { echo "::error::db.go missing (title DB fetch step failed)"; exit 1; }
           if grep -q "var titleEntry =" db.go; then
@@ -135,18 +135,24 @@ jobs:
           gdk-pixbuf-query-loaders > dist/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache
           cp main.exe dist/WiiUDownloader.exe
 
+          cd dist
+          rm -f libx265-*.dll
+
+          # Verify the final tree, after the deletion: every DLL the exe
+          # and the pixbuf loaders need must sit in the bundle root. (The
+          # loaders' deps are copied best-effort above, and libx265 only
+          # enters through them, so checking before the deletion, or for
+          # the exe alone, lets a dead loader ship behind green CI.)
           missing=0
           while IFS= read -r dll; do
-            if [ ! -f "dist/${dll##*/}" ]; then
+            if [ ! -f "${dll##*/}" ]; then
               echo "::error::${dll##*/} is missing from the bundle"
               missing=$((missing + 1))
             fi
-          done < <(dll_paths main.exe)
-          echo "Bundled $(find dist -maxdepth 1 -name '*.dll' | wc -l) DLLs"
+          done < <({ dll_paths ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_paths "$loader"; done; } | sort -u)
+          echo "Bundled $(find . -maxdepth 1 -name '*.dll' | wc -l) DLLs"
           [ "$missing" -eq 0 ] || exit 1
 
-          cd dist
-          rm -f libx265-*.dll
           zip -9 -r ../WiiUDownloader-Windows.zip .
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v7

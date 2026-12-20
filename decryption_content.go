@@ -109,7 +109,6 @@ func extractFileHash(src *os.File, partDataOffset uint64, fileOffset uint64, siz
 	bufs.bw.Reset(dst)
 
 	defer dst.Close()
-	defer bufs.bw.Flush()
 
 	encryptedHashedContentBuffer := bufs.encrypted
 	decryptedHashedContentBuffer := bufs.decrypted
@@ -191,7 +190,10 @@ func extractFileHash(src *os.File, partDataOffset uint64, fileOffset uint64, siz
 		}
 		readOffset += uint64(BLOCK_SIZE_HASHED)
 	}
-	return nil
+	if err := bufs.bw.Flush(); err != nil {
+		return err
+	}
+	return dst.Close()
 }
 
 func extractFile(src *os.File, partDataOffset uint64, fileOffset uint64, size uint64, path string, contentID uint16, cipherHashTree cipher.Block) error {
@@ -207,7 +209,6 @@ func extractFile(src *os.File, partDataOffset uint64, fileOffset uint64, size ui
 	defer extractBufPool.Put(bufs)
 	bufs.bw.Reset(dst)
 	bw := bufs.bw
-	defer bw.Flush()
 
 	readOffset := fileOffset / BLOCK_SIZE * BLOCK_SIZE
 	subOffset := fileOffset - (fileOffset / BLOCK_SIZE * BLOCK_SIZE)
@@ -269,7 +270,10 @@ func extractFile(src *os.File, partDataOffset uint64, fileOffset uint64, size ui
 		}
 		readOffset += uint64(BLOCK_SIZE)
 	}
-	return nil
+	if err := bw.Flush(); err != nil {
+		return err
+	}
+	return dst.Close()
 }
 
 func decryptContentToBuffer(encryptedFile *os.File, decryptedBuffer *bytes.Buffer, cipherHashTree cipher.Block, content Content) error {
@@ -323,6 +327,10 @@ func decryptContentToBuffer(encryptedFile *os.File, decryptedBuffer *bytes.Buffe
 			h0Hashes := hashes[HASH_H0_START:HASH_H1_START]
 			h1Hashes := hashes[HASH_H1_START:HASH_H2_START]
 			h2Hashes := hashes[HASH_H2_START:HASH_H2_END]
+
+			if int((h3HashNum+1)*HASH_ENTRY_SIZE) > len(h3Data) {
+				return errors.New("H3 file too small")
+			}
 
 			h0Hash := hashEntryAt(h0Hashes, h0HashNum)
 			h1Hash := hashEntryAt(h1Hashes, h1HashNum)

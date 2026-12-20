@@ -627,6 +627,20 @@ func DownloadTitleContents(titleID, outputDirectory string, version int, content
 		}
 	}
 
+	// A TMD listing the same content ID twice would put two downloads on
+	// the same .app/.part files at once, corrupting both. Real TMDs have
+	// unique IDs; keep the first entry and drop repeats.
+	seenIDs := make(map[uint32]struct{}, len(contents))
+	uniqueContents := make([]Content, 0, len(contents))
+	for _, content := range contents {
+		if _, dup := seenIDs[content.ID]; dup {
+			continue
+		}
+		seenIDs[content.ID] = struct{}{}
+		uniqueContents = append(uniqueContents, content)
+	}
+	contents = uniqueContents
+
 	for i := range contents {
 		content := contents[i]
 		g.Go(func() error {

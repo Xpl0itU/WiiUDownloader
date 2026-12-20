@@ -74,6 +74,7 @@ func extractWiiContent(srcPath string, destPath string, contentIndex int, conten
 	decData := decryptedBuffer.Bytes()
 	foundU8 := false
 	extractCount := 0
+	var extractErr error
 
 	for pos := 0; pos < len(decData)-U8_HEADER_PROBE_SIZE; pos += U8_ALIGNMENT_STEP {
 		if binary.BigEndian.Uint32(decData[pos:pos+U8_MAGIC_OFFSET_SIZE]) != u8fmt.Magic {
@@ -96,7 +97,13 @@ func extractWiiContent(srcPath string, destPath string, contentIndex int, conten
 
 		if err := u8fmt.Extract(decData[pos:], outPath); err == nil {
 			extractCount++
+		} else if extractErr == nil {
+			extractErr = err
 		}
+	}
+
+	if extractErr != nil {
+		return extractErr
 	}
 
 	if !foundU8 {

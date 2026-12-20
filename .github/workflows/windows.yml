@@ -6,6 +6,8 @@ name: MSYS2
 # other push stops at the gate below without building anything.
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -13,7 +15,7 @@ permissions:
 # A newer push to the same branch supersedes a build still running for it.
 # Tag pushes are never cancelled: a release must never be left half-published.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ startsWith(github.event.head_commit.message, 'BUILD_NOW') }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
@@ -120,6 +122,17 @@ jobs:
               sort -u | cygpath -f - -u
           }
 
+          # ntldd reports a dependency that exists nowhere as
+          # "name.dll => not found"; dll_paths drops those lines (there
+          # is no path to print), so without this helper a DLL missing
+          # from the MSYS2 prefix itself is invisible to the copy step
+          # and to the verification below.
+          dll_missing() {
+            "${MSYSTEM_PREFIX}/bin/ntldd" -R "$1" |
+              awk '$2 == "=>" && $3 == "not" { print $1 }' |
+              sort -u
+          }
+
           dll_paths main.exe | while IFS= read -r dll; do cp "$dll" dist/; done
 
           cp -r "${MSYSTEM_PREFIX}/lib/gdk-pixbuf-2.0" ./dist/lib/gdk-pixbuf-2.0
@@ -136,13 +149,12 @@ jobs:
           cp main.exe dist/WiiUDownloader.exe
 
           cd dist
-          rm -f libx265-*.dll
 
-          # Verify the final tree, after the deletion: every DLL the exe
-          # and the pixbuf loaders need must sit in the bundle root. (The
-          # loaders' deps are copied best-effort above, and libx265 only
-          # enters through them, so checking before the deletion, or for
-          # the exe alone, lets a dead loader ship behind green CI.)
+          # Verify the final tree: every DLL the exe and the pixbuf
+          # loaders need must sit in the bundle root, and ntldd must not
+          # report any dependency as not found. (libx265 used to be
+          # deleted here for size while the heif loader needs it, which
+          # shipped a dead loader behind green CI; it stays bundled.)
           missing=0
           while IFS= read -r dll; do
             if [ ! -f "${dll##*/}" ]; then
@@ -150,6 +162,10 @@ jobs:
               missing=$((missing + 1))
             fi
           done < <({ dll_paths ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_paths "$loader"; done; } | sort -u)
+          while IFS= read -r dll; do
+            echo "::error::$dll was not found by ntldd (missing from the MSYS2 prefix)"
+            missing=$((missing + 1))
+          done < <({ dll_missing ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_missing "$loader"; done; } | sort -u)
           echo "Bundled $(find . -maxdepth 1 -name '*.dll' | wc -l) DLLs"
           [ "$missing" -eq 0 ] || exit 1
 
@@ -165,7 +181,8 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           allowUpdates: True
-          makeLatest: True
+          makeLatest: ${{ !contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           omitBody: True
           omitBodyDuringUpdate: True
           omitNameDuringUpdate: True

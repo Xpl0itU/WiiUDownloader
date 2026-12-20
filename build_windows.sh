@@ -77,9 +77,31 @@ glib-compile-schemas.exe dist/share/glib-2.0/schemas/
 gdk-pixbuf-query-loaders > dist/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache
 cp main.exe dist/WiiUDownloader.exe
 
+echo "Verifying the bundle..."
+# Mirror the CI verification: every DLL the exe and the pixbuf loaders
+# need must be in dist/, and ntldd must not report any dependency as not
+# found (those lines carry no path, so the copy greps above drop them).
+missing=0
+for bin in main.exe dist/lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do
+    while IFS= read -r dll; do
+        echo "error: $dll was not found by ntldd (missing from the MSYS2 prefix)"
+        missing=$((missing + 1))
+    done < <(${MSYSTEM_PREFIX}/bin/ntldd -R "$bin" | awk '$2 == "=>" && $3 == "not" { print $1 }' | sort -u)
+    while IFS= read -r dll; do
+        base=$(basename "$dll")
+        if [ ! -f "dist/$base" ]; then
+            echo "error: $base is missing from the bundle"
+            missing=$((missing + 1))
+        fi
+    done < <(${MSYSTEM_PREFIX}/bin/ntldd -R "$bin" | tr '\\' '/' | grep -io "$(cygpath -m ${MSYSTEM_PREFIX}).\+\.dll" | sort -u | cygpath -f - -u)
+done
+if [ "$missing" -ne 0 ]; then
+    echo "Bundle verification failed: $missing missing DLL(s)"
+    exit 1
+fi
+
 echo "Creating zip archive..."
 cd dist
-rm -f libx265-*.dll
 zip -9 -r ../WiiUDownloader-Windows.zip .
 cd ..
 

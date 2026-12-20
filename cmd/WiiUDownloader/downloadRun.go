@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -160,7 +159,13 @@ func nextQueueStep(downloadErr error, cancelled, continueOnError bool) queueStep
 	if cancelled {
 		return queueStep{stop: true}
 	}
-	if downloadErr == nil || downloadErr == context.Canceled {
+	// Only a nil error completes a title. A context.Canceled used to count
+	// as completion too, but the downloader also surfaces it for stalled
+	// transfers the user never cancelled, which removed failed titles from
+	// the queue and let the run report success. A real cancellation is
+	// handled by the cancelled branch above and by the downloader
+	// returning nil for it.
+	if downloadErr == nil {
 		return queueStep{remove: true}
 	}
 	if continueOnError {

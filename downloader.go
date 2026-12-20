@@ -529,6 +529,22 @@ func DownloadTitle(titleID, outputDirectory string, version int, doDecryption bo
 // download cannot be decrypted, so doDecryption only applies when no filter is
 // set.
 func DownloadTitleContents(titleID, outputDirectory string, version int, contentIDs []uint32, doDecryption bool, progressReporter ProgressReporter, deleteEncryptedContents bool, client *http.Client, decryptOutputDir string) error {
+	err := downloadTitleContents(titleID, outputDirectory, version, contentIDs, doDecryption, progressReporter, deleteEncryptedContents, client, decryptOutputDir)
+	if err == context.Canceled && !isCancelled(progressReporter) {
+		// A bare context.Canceled also escapes when the stall watchdog
+		// aborts a transfer or the worker group's context dies with the
+		// first failure, neither of which is the user cancelling. Callers
+		// have historically read a bare context.Canceled as "finished",
+		// which reported incomplete titles as successfully downloaded,
+		// so translate it into the failure it actually is. A real user
+		// cancellation never reaches this point as context.Canceled: it
+		// is reported through errCancel and handled inside.
+		return fmt.Errorf("download stopped before it finished: %w", err)
+	}
+	return err
+}
+
+func downloadTitleContents(titleID, outputDirectory string, version int, contentIDs []uint32, doDecryption bool, progressReporter ProgressReporter, deleteEncryptedContents bool, client *http.Client, decryptOutputDir string) error {
 	tid, err := strconv.ParseUint(titleID, 16, 64)
 	if err != nil {
 		return err

@@ -639,7 +639,7 @@ func (mw *MainWindow) runGenerateFakeTicketAndCert(tmdPath string) {
 			return
 		}
 
-		if err := wiiudownloader.GenerateCert(tmd, filepath.Join(parentDir, "title.cert"), run, http.DefaultClient); err != nil {
+		if err := wiiudownloader.GenerateCert(tmd, filepath.Join(parentDir, "title.cert"), run, mw.client); err != nil {
 			uiIdleAdd(func() {
 				ShowErrorDialog(mw.window, err)
 			})

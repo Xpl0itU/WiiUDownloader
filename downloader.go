@@ -2,6 +2,7 @@ package wiiudownloader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,33 +13,65 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+	"math/rand/v2"
 )
 
 const (
 	maxRetries             = 5
-	retryDelay             = 5 * time.Second
 	maxConcurrentDownloads = 4
 )
 
 var (
 	errCancel       = fmt.Errorf("cancelled download")
 	downloadTimeout = 30 * time.Second
+	// Retry waits grow exponentially from retryBaseDelay, capped at
+	// retryMaxDelay, with full jitter; a server's Retry-After wins.
+	retryBaseDelay = 1 * time.Second
+	retryMaxDelay  = 30 * time.Second
+	// A transfer that moves less than dripMinBytes per dripWindow is
+	// treated as stalled even though bytes still trickle in: at that
+	// rate a multi-gigabyte content would take weeks, and a fresh
+	// connection is strictly better.
+	dripWindow   = 90 * time.Second
+	dripMinBytes = int64(384 << 10) // ~4.4 KiB/s sustained
 )
+
+// downloadCopyBufferSize is the io.CopyBuffer size for content bodies:
+// the 32 KiB default costs a read/write pair per chunk on multi-gigabyte
+// files for no benefit.
+const downloadCopyBufferSize = 256 << 10
 
 type watchdogReader struct {
 	io.Reader
 	timer *time.Timer
+	// Slow-drip tracking: bytes still arriving is not the same as a
+	// transfer that is going anywhere.
+	windowStart time.Time
+	windowBytes int64
+	dripped     bool // latched once a window closes below the floor
 }
 
 func (r *watchdogReader) Read(p []byte) (int, error) {
-	if !r.timer.Stop() {
-		select {
-		case <-r.timer.C:
-		default:
-		}
+	n, err := r.Reader.Read(p)
+	if r.windowStart.IsZero() {
+		r.windowStart = time.Now()
 	}
-	r.timer.Reset(downloadTimeout)
-	return r.Reader.Read(p)
+	r.windowBytes += int64(n)
+	if elapsed := time.Since(r.windowStart); elapsed >= dripWindow {
+		r.dripped = r.windowBytes < dripMinBytes
+		r.windowStart = time.Now()
+		r.windowBytes = 0
+	}
+	if !r.dripped {
+		if !r.timer.Stop() {
+			select {
+			case <-r.timer.C:
+			default:
+			}
+		}
+		r.timer.Reset(downloadTimeout)
+	}
+	return n, err
 }
 
 type ProgressReporter interface {
@@ -79,8 +112,56 @@ func shouldRetry(progressReporter ProgressReporter, doRetries bool, attempt int)
 	return doRetries && attempt < maxRetries && waitUntilResumed(progressReporter)
 }
 
-func retrySleep(ctx context.Context, progressReporter ProgressReporter) bool {
-	timer := time.NewTimer(retryDelay)
+// retryableStatus reports whether an HTTP status is worth retrying for
+// an idempotent GET: request timeouts, rate limiting and server-side
+// failures are transient; the other 4xx mean the request itself is the
+// problem and retrying it unchanged only wastes minutes.
+func retryableStatus(status int) bool {
+	return status == http.StatusRequestTimeout ||
+		status == http.StatusTooManyRequests ||
+		(status >= 500 && status <= 599)
+}
+
+// parseRetryAfter reads a Retry-After header in either of its forms:
+// delay-seconds or an HTTP date.
+func parseRetryAfter(value string) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+	if secs, err := strconv.Atoi(value); err == nil {
+		if secs < 0 {
+			secs = 0
+		}
+		return time.Duration(secs) * time.Second, true
+	}
+	if t, err := http.ParseTime(value); err == nil {
+		d := time.Until(t)
+		if d < 0 {
+			d = 0
+		}
+		return d, true
+	}
+	return 0, false
+}
+
+// retryDelayFor computes the wait before the next attempt. A server's
+// Retry-After wins; otherwise the wait is capped exponential backoff
+// with full jitter, so many clients of a struggling server do not
+// retry in lockstep.
+func retryDelayFor(attempt int, retryAfter string) time.Duration {
+	if d, ok := parseRetryAfter(retryAfter); ok {
+		return d
+	}
+	maxDelay := retryBaseDelay << (attempt - 1)
+	if maxDelay > retryMaxDelay || maxDelay <= 0 {
+		maxDelay = retryMaxDelay
+	}
+	return time.Duration(rand.Int64N(int64(maxDelay) + 1))
+}
+
+func retrySleep(ctx context.Context, progressReporter ProgressReporter, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	var reporterDone <-chan struct{}
 	if progressReporter != nil {
@@ -131,15 +212,25 @@ func responseExpectedSize(resp *http.Response, existingOffset int64, expectedSiz
 	return 0
 }
 
-func responseRangeStart(resp *http.Response) (int64, bool) {
+func responseRangeStart(resp *http.Response) (start, total int64, ok bool) {
 	if resp.StatusCode != http.StatusPartialContent {
-		return 0, false
+		return 0, 0, false
 	}
-	var start, end, total int64
+	var end int64
 	if _, err := fmt.Sscanf(resp.Header.Get("Content-Range"), "bytes %d-%d/%d", &start, &end, &total); err != nil {
+		return 0, 0, false
+	}
+	return start, total, true
+}
+
+// responseRangeTotal reads the total out of a 416 response's
+// "Content-Range: bytes */total" header.
+func responseRangeTotal(resp *http.Response) (int64, bool) {
+	var total int64
+	if _, err := fmt.Sscanf(resp.Header.Get("Content-Range"), "bytes */%d", &total); err != nil {
 		return 0, false
 	}
-	return start, true
+	return total, true
 }
 
 func acceptsRangedBodyWithStatusOK(resp *http.Response, existingOffset int64, expectedSize int64) bool {
@@ -214,7 +305,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 				return errCancel
 			}
 			if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-				if !retrySleep(ctx, progressReporter) {
+				if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 					return errCancel
 				}
 				continue
@@ -223,8 +314,15 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 		}
 
 		if existingOffset > 0 && resp.StatusCode == http.StatusPartialContent {
-			start, ok := responseRangeStart(resp)
-			if !ok || start != existingOffset {
+			start, total, ok := responseRangeStart(resp)
+			mismatch := !ok || start != existingOffset
+			if total > 0 && opts.ExpectedSize > 0 && total != opts.ExpectedSize {
+				// The range is anchored to a different body than the
+				// one the resume state belongs to; appending it would
+				// corrupt the file, so restart from scratch.
+				mismatch = true
+			}
+			if mismatch {
 				resp.Body.Close()
 				stopMonitor()
 				cancel()
@@ -232,12 +330,63 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 					return err
 				}
 				if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-					if !retrySleep(ctx, progressReporter) {
+					if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 						return errCancel
 					}
 					continue
 				}
 				return fmt.Errorf("download resume failed: unexpected content-range")
+			}
+		}
+
+		if existingOffset > 0 && resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+			total, totalOK := responseRangeTotal(resp)
+			resp.Body.Close()
+			stopMonitor()
+			cancel()
+			switch {
+			case totalOK && total == existingOffset && (opts.ExpectedSize <= 0 || total == opts.ExpectedSize):
+				// The server confirms the part file already holds the
+				// whole body (a previous run finished the transfer but
+				// not the rename): verify it and finish in place.
+				partPath := partPathFor(dstPath)
+				if err := finalFileSizeMatches(partPath, total); err != nil {
+					return err
+				}
+				if opts.Validate != nil {
+					if err := opts.Validate(partPath); err != nil {
+						if cleanupErr := cleanupPartialDownload(dstPath); cleanupErr != nil {
+							return cleanupErr
+						}
+						return err
+					}
+				}
+				if err := os.Rename(partPath, dstPath); err != nil {
+					return err
+				}
+				if err := os.Remove(statePathFor(dstPath)); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+				if progressReporter != nil {
+					progressReporter.SetTotalDownloadedForFile(basePath, total)
+					progressReporter.MarkFileAsDone(basePath)
+				}
+				return nil
+			case totalOK && total < existingOffset:
+				// The local part is longer than the whole body: it
+				// belongs to a different source. Drop it and restart.
+				if err := cleanupPartialDownload(dstPath); err != nil {
+					return err
+				}
+				if shouldRetry(progressReporter, opts.DoRetries, attempt) {
+					if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
+						return errCancel
+					}
+					continue
+				}
+				return fmt.Errorf("download resume failed: local part longer than the source")
+			default:
+				return fmt.Errorf("download resume failed: server cannot satisfy range at offset %d", existingOffset)
 			}
 		}
 
@@ -259,16 +408,23 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 		}
 
 		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+			status := resp.StatusCode
+			retryAfter := resp.Header.Get("Retry-After")
 			resp.Body.Close()
 			stopMonitor()
 			cancel()
+			if !retryableStatus(status) {
+				// A 404 will still be a 404 after five more tries; say
+				// so now instead of minutes from now.
+				return fmt.Errorf("download failed: server returned status code %d", status)
+			}
 			if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-				if !retrySleep(ctx, progressReporter) {
+				if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, retryAfter)) {
 					return errCancel
 				}
 				continue
 			}
-			return fmt.Errorf("download error after %d attempts, status code: %d", attempt, resp.StatusCode)
+			return fmt.Errorf("download error after %d attempts, status code: %d", attempt, status)
 		}
 
 		expectedSize := responseExpectedSize(resp, existingOffset, opts.ExpectedSize)
@@ -281,7 +437,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 					return err
 				}
 				if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-					if !retrySleep(ctx, progressReporter) {
+					if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 						return errCancel
 					}
 					continue
@@ -300,7 +456,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 					return err
 				}
 				if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-					if !retrySleep(ctx, progressReporter) {
+					if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 						return errCancel
 					}
 					continue
@@ -319,7 +475,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 					return err
 				}
 				if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-					if !retrySleep(ctx, progressReporter) {
+					if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 						return errCancel
 					}
 					continue
@@ -384,7 +540,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 		writerProgress := newWriterProgress(underlyingWriter, progressReporter, basePath)
 		watchdog := &watchdogReader{Reader: resp.Body, timer: timer}
 
-		_, err = io.Copy(writerProgress, watchdog)
+		_, err = io.CopyBuffer(writerProgress, watchdog, make([]byte, downloadCopyBufferSize))
 		timer.Stop()
 		stopMonitor()
 		resp.Body.Close()
@@ -404,7 +560,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 				return errCancel
 			}
 			if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-				if !retrySleep(ctx, progressReporter) {
+				if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 					return errCancel
 				}
 				continue
@@ -431,7 +587,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 		if err := finalFileSizeMatches(partPath, expectedSize); err != nil {
 			cancel()
 			if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-				if !retrySleep(ctx, progressReporter) {
+				if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 					return errCancel
 				}
 				continue
@@ -445,7 +601,7 @@ func downloadFileWithOptions(ctx context.Context, progressReporter ProgressRepor
 					return cleanupErr
 				}
 				if shouldRetry(progressReporter, opts.DoRetries, attempt) {
-					if !retrySleep(ctx, progressReporter) {
+					if !retrySleep(ctx, progressReporter, retryDelayFor(attempt, "")) {
 						return errCancel
 					}
 					continue
@@ -530,7 +686,7 @@ func DownloadTitle(titleID, outputDirectory string, version int, doDecryption bo
 // set.
 func DownloadTitleContents(titleID, outputDirectory string, version int, contentIDs []uint32, doDecryption bool, progressReporter ProgressReporter, deleteEncryptedContents bool, client *http.Client, decryptOutputDir string) error {
 	err := downloadTitleContents(titleID, outputDirectory, version, contentIDs, doDecryption, progressReporter, deleteEncryptedContents, client, decryptOutputDir)
-	if err == context.Canceled && !isCancelled(progressReporter) {
+	if errors.Is(err, context.Canceled) && !isCancelled(progressReporter) {
 		// A bare context.Canceled also escapes when the stall watchdog
 		// aborts a transfer or the worker group's context dies with the
 		// first failure, neither of which is the user cancelling. Callers

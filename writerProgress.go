@@ -16,7 +16,11 @@ type WriterProgress struct {
 }
 
 func newWriterProgress(writer io.Writer, progressReporter ProgressReporter, filename string) *WriterProgress {
-	return &WriterProgress{writer: writer, progressReporter: progressReporter, updateProgressTicker: time.NewTicker(WRITER_PROGRESS_FLUSH_INTERVAL), downloadToReport: 0, filename: filename}
+	wp := &WriterProgress{writer: writer, progressReporter: progressReporter, filename: filename}
+	if progressReporter != nil {
+		wp.updateProgressTicker = time.NewTicker(WRITER_PROGRESS_FLUSH_INTERVAL)
+	}
+	return wp
 }
 
 func (r *WriterProgress) Write(p []byte) (n int, err error) {
@@ -36,16 +40,20 @@ func (r *WriterProgress) Write(p []byte) (n int, err error) {
 	}
 	r.downloadToReport += int64(n)
 
-	select {
-	case <-r.updateProgressTicker.C:
-		r.flushPending()
-	default:
+	if r.updateProgressTicker != nil {
+		select {
+		case <-r.updateProgressTicker.C:
+			r.flushPending()
+		default:
+		}
 	}
 	return n, err
 }
 
 func (r *WriterProgress) Close() error {
-	r.updateProgressTicker.Stop()
+	if r.updateProgressTicker != nil {
+		r.updateProgressTicker.Stop()
+	}
 	r.flushPending()
 	return nil
 }

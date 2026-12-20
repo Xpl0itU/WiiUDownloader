@@ -268,12 +268,19 @@ share_src = os.path.join(brew_prefix, "share")
 dest_share = os.path.join(resources_path, "share")
 os.makedirs(dest_share, exist_ok=True)
 
-dereference_items = ["icons/Adwaita", "icons/hicolor", "themes/Adwaita", "mime"]
+dereference_items = ["icons/Adwaita", "icons/hicolor", "mime"]
 no_dereference_items = ["glib-2.0/schemas"]
+# themes/Adwaita is a GTK3-era directory current GTK4 packages no longer
+# ship (libadwaita carries the theme internally); copy it when a prefix
+# still provides it, but never require it.
+optional_items = ["themes/Adwaita"]
 
 missing_resources = []
-for item in dereference_items + no_dereference_items:
+for item in dereference_items + no_dereference_items + optional_items:
     src = os.path.join(share_src, item)
+    if item in optional_items and not os.path.exists(src):
+        print(f"Note: optional resource not present, skipping: {item}")
+        continue
     if not os.path.exists(src):
         # These are core runtime resources (icons, schemas, mime data).
         # Skipping a missing one silently shipped bundles with no icons

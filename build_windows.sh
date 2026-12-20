@@ -86,7 +86,7 @@ for bin in main.exe dist/lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do
     while IFS= read -r dll; do
         echo "error: $dll was not found by ntldd (missing from the MSYS2 prefix)"
         missing=$((missing + 1))
-    done < <(${MSYSTEM_PREFIX}/bin/ntldd -R "$bin" | awk '$2 == "=>" && $3 == "not" { print $1 }' | sort -u)
+    done < <(${MSYSTEM_PREFIX}/bin/ntldd -R "$bin" | awk '$2 == "=>" && $3 == "not" && tolower($1) !~ /^(api|ext)-ms-/ { print $1 }' | sort -u)
     while IFS= read -r dll; do
         base=$(basename "$dll")
         if [ ! -f "dist/$base" ]; then

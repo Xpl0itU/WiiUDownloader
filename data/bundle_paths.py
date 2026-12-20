@@ -43,13 +43,16 @@ def get_rpath_deps(binary_path: str, run_fn: Optional[Callable[[str], object]] =
     if res.returncode != 0:
         return []
     deps: List[str] = []
+    own_name = os.path.basename(binary_path)
     for line in res.stdout.split("\n"):
         line = line.strip()
         match = re.match(r"^(.+?)\s+\(compatibility version", line)
         if not match:
             continue
         dep_path = match.group(1).strip()
-        if dep_path.startswith("@rpath/"):
+        # otool -L lists a library's own install name first; that is the
+        # binary itself, not a dependency it resolves.
+        if dep_path.startswith("@rpath/") and os.path.basename(dep_path) != own_name:
             deps.append(dep_path)
     return deps
 
@@ -90,12 +93,13 @@ def add_rpath_if_missing(
         # Some dylibs (MacPorts' libiconv is the known case) have no header
         # room for another load command, so the rpath physically cannot be
         # added and install_name_tool exits 1. That only breaks the bundle
-        # if the binary actually resolves a dependency through @rpath; a
-        # leaf library loses nothing, so tolerate it there and stay fatal
-        # everywhere else.
-        if not get_rpath_deps(binary_path, run_fn):
+        # if the binary resolves a dependency through @rpath and has no
+        # rpath of its own yet; a leaf library, or one already carrying an
+        # rpath, loses nothing. Anything else stays fatal, and bundle
+        # verification remains the final arbiter of what ships.
+        if not get_rpath_deps(binary_path, run_fn) or get_existing_rpaths(binary_path, run_fn):
             print(f"Warning: could not add rpath {new_rpath} to {binary_path} "
-                  f"(no header room); it has no @rpath deps, continuing")
+                  f"(no header room); continuing without it")
             return False
         raise RuntimeError(f"command failed ({res.returncode}): {cmd}\n{res.stderr.strip()}")
     if new_rpath not in get_existing_rpaths(binary_path, run_fn):

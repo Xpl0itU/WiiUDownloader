@@ -27,6 +27,14 @@ const (
 
 var gskFailureMessages = []string{
 	"Failed to load shader program",
+	// The Vulkan renderer is GTK's default on Wayland since 4.16, and its
+	// failures log none of the GL strings above; without these, a broken
+	// Vulkan path never escalates to the cairo fallback.
+	"Failed to create Vulkan instance",
+	"Failed to create Vulkan device",
+	"vkCreateInstance",
+	"vkCreateDevice",
+	"VK_ERROR",
 }
 
 func isGLRenderFailure(domain, message string) bool {
@@ -47,6 +55,16 @@ type rendererPlan struct {
 	watch   bool
 }
 
+// cairoLockState is the persisted fallback marker, keyed to the app
+// version. A bare "cairo" written by an older build, or a lock written by
+// a different version, does not match it and earns one fresh attempt at
+// the accelerated renderer: a launch that once died before its first
+// frames (an unrelated crash, a kill, an OS shutdown) must not condemn
+// the app to software rendering forever.
+func cairoLockState() string {
+	return RENDERER_STATE_CAIRO + "@" + APP_VERSION
+}
+
 func planRendererLaunch(userValue, storedState string) rendererPlan {
 	userValue = strings.TrimSpace(userValue)
 	if userValue != "" {
@@ -54,10 +72,10 @@ func planRendererLaunch(userValue, storedState string) rendererPlan {
 	}
 
 	switch strings.TrimSpace(storedState) {
-	case RENDERER_STATE_CAIRO:
+	case cairoLockState():
 		return rendererPlan{setEnv: RENDERER_CAIRO}
 	case RENDERER_STATE_ATTEMPTING:
-		return rendererPlan{setEnv: RENDERER_CAIRO, persist: RENDERER_STATE_CAIRO}
+		return rendererPlan{setEnv: RENDERER_CAIRO, persist: cairoLockState()}
 	default:
 		return rendererPlan{persist: RENDERER_STATE_ATTEMPTING, watch: true}
 	}
@@ -265,7 +283,7 @@ func enableRendererFallback() {
 	rendererWatchingGL.Do(func() {
 		installGLFailureFallback(func() {
 			uiIdleAdd(func() {
-				writeRendererState(RENDERER_STATE_CAIRO)
+				writeRendererState(cairoLockState())
 				if err := relaunchWithCairo(); err != nil {
 					return
 				}

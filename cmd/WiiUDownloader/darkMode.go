@@ -28,8 +28,15 @@ func isDarkMode() bool {
 		}
 
 	case "linux":
-		cmd := newCommand("gsettings", "get", "org.gnome.desktop.interface", "gtk-theme")
+		// GNOME 42+ signals dark mode through color-scheme; the gtk-theme
+		// name stays "Adwaita" either way, so check it first.
+		cmd := newCommand("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")
 		output, err := cmd.Output()
+		if err == nil && strings.Contains(string(output), "prefer-dark") {
+			return true
+		}
+		cmd = newCommand("gsettings", "get", "org.gnome.desktop.interface", "gtk-theme")
+		output, err = cmd.Output()
 		if err == nil && strings.Contains(string(output), LINUX_DARK_THEME_SUFFIX) {
 			return true
 		}

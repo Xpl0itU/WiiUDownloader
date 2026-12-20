@@ -97,7 +97,8 @@ func persistQueue(titles []wiiudownloader.TitleEntry) {
 }
 
 // restorePersistedQueue re-queues titles saved by a previous session through
-// the normal add path (dedup, version remap, size fetch all apply).
+// the normal add path (dedup and size fetch apply). The version remap does
+// not: a saved version is an explicit choice, and v0 must stay v0.
 func (mw *MainWindow) restorePersistedQueue() {
 	path, err := queueFilePath()
 	if err != nil {
@@ -110,6 +111,6 @@ func (mw *MainWindow) restorePersistedQueue() {
 		}
 		return
 	}
-	mw.addTitlesToQueue(titles)
+	mw.addTitlesToQueueMode(titles, false)
 	mw.updateTitlesInQueue()
 }

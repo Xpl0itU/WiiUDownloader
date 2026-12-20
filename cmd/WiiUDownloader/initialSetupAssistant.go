@@ -592,6 +592,14 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 		wiiU := wiiUCheck.Active()
 		config.DecryptContents, config.DeleteEncryptedContents = platformSelectionToConfig(cemu, wiiU)
 		config.LastSelectedPath, config.DecryptOutputPath = storagePathsForPlatforms(cemu, wiiU, downloadPathEntry.Text(), decryptPathEntry.Text())
+		if config.LastSelectedPath != "" && !isValidPath(config.LastSelectedPath) {
+			ShowErrorDialog(nil, fmt.Errorf("Invalid download path. Please select a valid directory."))
+			return
+		}
+		if config.DecryptOutputPath != "" && !isValidPath(config.DecryptOutputPath) {
+			ShowErrorDialog(nil, fmt.Errorf("Invalid decrypt output path. Please select a valid directory."))
+			return
+		}
 
 		if err := config.Save(); err != nil {
 			ShowErrorDialog(nil, fmt.Errorf("Failed to save config: %w", err))

@@ -194,6 +194,14 @@ func dedupeTitles(titles []wiiudownloader.TitleEntry, inQueue func(uint64) bool)
 }
 
 func (mw *MainWindow) addTitlesToQueue(titles []wiiudownloader.TitleEntry) {
+	mw.addTitlesToQueueMode(titles, true)
+}
+
+// addTitlesToQueueMode queues titles. remapZeroToLatest is for fresh adds
+// from the title list, whose database entries carry 0 as an unset default.
+// Restored queue entries must pass false: their saved version is an explicit
+// user choice, and v0 is a real, selectable version there.
+func (mw *MainWindow) addTitlesToQueueMode(titles []wiiudownloader.TitleEntry, remapZeroToLatest bool) {
 	toAdd := dedupeTitles(titles, func(tid uint64) bool {
 		return mw.queuePane.IsTitleInQueue(wiiudownloader.TitleEntry{TitleID: tid})
 	})
@@ -202,8 +210,7 @@ func (mw *MainWindow) addTitlesToQueue(titles []wiiudownloader.TitleEntry) {
 	}
 
 	for i, entry := range toAdd {
-		// Database entries default to 0 meaning "latest"; remap so v0 is selectable.
-		if entry.Version == 0 {
+		if remapZeroToLatest && entry.Version == 0 {
 			entry.Version = wiiudownloader.VersionLatest
 			toAdd[i] = entry
 		}

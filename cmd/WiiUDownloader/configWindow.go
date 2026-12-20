@@ -18,6 +18,7 @@ const (
 	SETTINGS_WINDOW_HEIGHT              = 620
 	UNSAVED_CHANGES_CONFIRM_MESSAGE     = "You have unsaved changes. Close without saving?"
 	INVALID_DOWNLOAD_PATH_ERROR_MESSAGE = "Invalid download path. Please select a valid directory."
+	INVALID_DECRYPT_PATH_ERROR_MESSAGE  = "Invalid decrypt output path. Please select a valid directory."
 )
 
 // NewConfigWindow builds the settings window from libadwaita preference rows.
@@ -180,13 +181,19 @@ func NewConfigWindow(config *Config) (*ConfigWindow, error) {
 			return
 		}
 
+		newDecryptPath := cleanPathInput(decryptPathRow.Text())
+		if newDecryptPath != "" && !isValidPath(newDecryptPath) {
+			showAlert(parentWindow, WINDOW_TITLE_PREFIX+"Error", INVALID_DECRYPT_PATH_ERROR_MESSAGE)
+			return
+		}
+
 		config.LastSelectedPath = newPath
 		config.RememberLastPath = rememberPathRow.Active()
 		config.ContinueOnError = continueOnErrorRow.Active()
 		config.SuggestRelatedContent = suggestRelatedRow.Active()
 		config.ShowDonationBar = showDonationBarRow.Active()
 		config.GetSizeOnQueue = getSizeOnQueueRow.Active()
-		config.DecryptOutputPath = cleanPathInput(decryptPathRow.Text())
+		config.DecryptOutputPath = newDecryptPath
 
 		setButtonsSensitive(false, saveButton, closeButton)
 

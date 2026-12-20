@@ -114,8 +114,10 @@ func uiSmokeRendererFallback(s *uiSmoke) {
 	}{
 		{"fresh launch tries GL and leaves a marker", "", "", rendererPlan{persist: RENDERER_STATE_ATTEMPTING, watch: true}},
 		{"a healthy previous launch tries GL again", "", RENDERER_STATE_HEALTHY, rendererPlan{persist: RENDERER_STATE_ATTEMPTING, watch: true}},
-		{"a launch that never reached a frame falls back for good", "", RENDERER_STATE_ATTEMPTING, rendererPlan{setEnv: RENDERER_CAIRO, persist: RENDERER_STATE_CAIRO}},
-		{"an existing fallback is kept", "", RENDERER_STATE_CAIRO, rendererPlan{setEnv: RENDERER_CAIRO}},
+		{"a launch that never reached a frame falls back for good", "", RENDERER_STATE_ATTEMPTING, rendererPlan{setEnv: RENDERER_CAIRO, persist: cairoLockState()}},
+		{"a fallback locked by this version is kept", "", cairoLockState(), rendererPlan{setEnv: RENDERER_CAIRO}},
+		{"an unversioned fallback from an older build is retried once", "", RENDERER_STATE_CAIRO, rendererPlan{persist: RENDERER_STATE_ATTEMPTING, watch: true}},
+		{"a fallback locked by another version is retried", "", RENDERER_STATE_CAIRO + "@0.0", rendererPlan{persist: RENDERER_STATE_ATTEMPTING, watch: true}},
 		{"the user's cairo is left alone", "  cairo ", RENDERER_STATE_ATTEMPTING, rendererPlan{}},
 		{"the user's gl is left alone", "gl", RENDERER_STATE_ATTEMPTING, rendererPlan{}},
 	}
@@ -151,6 +153,7 @@ func uiSmokeRendererFallback(s *uiSmoke) {
 		want            bool
 	}{
 		{"the MSYS2 shader failure is caught", "Gsk", "Failed to load shader program: Compilation failure in shader.", true},
+		{"a Vulkan instance failure is caught", "Gsk", "Failed to create Vulkan instance: vkCreateInstance failed", true},
 		{"the domain match ignores case", "gsk", "Failed to load shader program: x", true},
 		{"a Gtk message is not a renderer failure", "Gtk", "Failed to load shader program: x", false},
 		{"GTK's own realize fallback is not a renderer failure", "Gsk", "Failed to realize renderer 'GskGLRenderer' for surface", false},

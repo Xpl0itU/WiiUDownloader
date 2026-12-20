@@ -212,7 +212,18 @@ func configureMacOSEnvironment() {
 
 	sharePath := filepath.Join(bundlePath, "Resources", "share")
 	if _, err := os.Stat(sharePath); err == nil {
-		os.Setenv("XDG_DATA_DIRS", sharePath)
+		// Prepend, never replace: XDG_DATA_DIRS is a list, and dropping the
+		// system entries makes everything resolved from them (including a
+		// user-selected system icon theme) invisible inside the app. When
+		// the variable is unset, the XDG default still has to be spelled
+		// out, because setting the variable at all suppresses it.
+		dataDirs := sharePath
+		if existing := os.Getenv("XDG_DATA_DIRS"); existing != "" {
+			dataDirs += ":" + existing
+		} else {
+			dataDirs += ":/usr/local/share:/usr/share"
+		}
+		os.Setenv("XDG_DATA_DIRS", dataDirs)
 	}
 }
 
@@ -287,7 +298,9 @@ func showFatalDialogAndLog(prefix string, err error) {
 
 func bundledLoadersCachePath(bundlePath string) (string, bool) {
 	cachePath := filepath.Join(bundlePath, "Resources", "loaders.cache")
-	if _, err := os.Stat(cachePath); err == nil {
+	// An empty cache is not a usable cache; treating it as missing lets the
+	// runtime regeneration fallback run instead of loading zero loaders.
+	if info, err := os.Stat(cachePath); err == nil && info.Size() > 0 {
 		return cachePath, true
 	}
 	return "", false
@@ -354,12 +367,33 @@ func regenerateLoadersCache(loaderDir string) {
 	cachePath := filepath.Join(cacheDir, "wiiu-loaders.cache")
 	loaders, _ := filepath.Glob(filepath.Join(loaderDir, "*.so"))
 	cacheData := buildLoadersCache(loaders)
-	if err := os.WriteFile(cachePath, cacheData, 0o644); err == nil {
-		os.Setenv("GDK_PIXBUF_MODULE_FILE", cachePath)
-		log.Printf("Set GDK_PIXBUF_MODULE_FILE to regenerated %s", cachePath)
-	} else {
+	// Temp file + rename, like the rewrite path: a direct write lets two
+	// concurrent launches tear the shared cache.
+	tmp, err := os.CreateTemp(cacheDir, "wiiu-loaders.cache.*")
+	if err != nil {
 		log.Printf("Failed to write regenerated cache: %v", err)
+		return
 	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(cacheData); err != nil {
+		tmp.Close()
+		os.Remove(tmpPath)
+		log.Printf("Failed to write regenerated cache: %v", err)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpPath)
+		log.Printf("Failed to write regenerated cache: %v", err)
+		return
+	}
+	if err := os.Rename(tmpPath, cachePath); err != nil {
+		os.Remove(tmpPath)
+		log.Printf("Failed to write regenerated cache: %v", err)
+		return
+	}
+	os.Chmod(cachePath, 0o644)
+	os.Setenv("GDK_PIXBUF_MODULE_FILE", cachePath)
+	log.Printf("Set GDK_PIXBUF_MODULE_FILE to regenerated %s", cachePath)
 }
 
 func buildLoadersCache(loaders []string) []byte {

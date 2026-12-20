@@ -18,6 +18,8 @@ func showNativeFatalMessage(title, body string) {
 	}
 	const mbOK, mbIconError, mbSetForeground = 0x0, 0x10, 0x10000
 	user32 := syscall.NewLazyDLL("user32.dll")
-	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(titlePtr)),
-		uintptr(unsafe.Pointer(bodyPtr)), mbOK|mbIconError|mbSetForeground)
+	// MessageBoxW(hwnd, lpText, lpCaption, uType): body is the text,
+	// title is the caption.
+	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(bodyPtr)),
+		uintptr(unsafe.Pointer(titlePtr)), mbOK|mbIconError|mbSetForeground)
 }

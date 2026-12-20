@@ -760,7 +760,7 @@ func (mw *MainWindow) startTitleFilesRun(tree *wiiudownloader.TitleFileTree, pat
 		})
 
 		tidStr := fmt.Sprintf("%016x", tree.TitleID)
-		runErr := tree.DownloadFiles(outputDir, paths, run)
+		extracted, runErr := tree.DownloadFiles(outputDir, paths, run)
 
 		uiIdleAdd(func() {
 			run.Finish()
@@ -773,7 +773,7 @@ func (mw *MainWindow) startTitleFilesRun(tree *wiiudownloader.TitleFileTree, pat
 				return
 			}
 			if !run.Cancelled() {
-				showAlert(mw.window, WINDOW_TITLE_PREFIX+"Download Complete", fmt.Sprintf("Extracted %d file(s) to:\n%s", len(paths), outputDir))
+				showAlert(mw.window, WINDOW_TITLE_PREFIX+"Download Complete", fmt.Sprintf("Extracted %d file(s) to:\n%s", extracted, outputDir))
 			}
 		})
 	}()

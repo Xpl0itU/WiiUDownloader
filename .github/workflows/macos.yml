@@ -171,13 +171,23 @@ jobs:
         # display", and neither Homebrew nor MacPorts GTK ships the
         # Broadway backend), so run inside the console user's GUI
         # domain via launchctl asuser, with a plain run as fallback.
+        # The runner display is smaller than the app's default window,
+        # which breaks the smoke's size checks, so raise it first when
+        # displayplacer is available. Runs from cmd/WiiUDownloader
+        # because the smoke checks paths relative to it.
+        working-directory: cmd/WiiUDownloader
         run: |
           SMOKE_HOME="$RUNNER_TEMP/smoke-home"
           mkdir -p "$SMOKE_HOME"
           LOG="$RUNNER_TEMP/smoke.log"
-          if launchctl asuser "$(id -u)" env HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ./cmd/main >"$LOG" 2>&1; then
+          CONSOLE_UID="$(stat -f %u /dev/console 2>/dev/null || id -u)"
+          echo "agent uid: $(id -u), console uid: $CONSOLE_UID"
+          if command -v displayplacer >/dev/null 2>&1 || brew install displayplacer >/dev/null 2>&1; then
+            launchctl asuser "$CONSOLE_UID" displayplacer "id:main res:1920x1080 scaling:off origin:(0,0) degree:0" || true
+          fi
+          if launchctl asuser "$CONSOLE_UID" env HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ../main >"$LOG" 2>&1; then
             :
-          elif HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ./cmd/main >>"$LOG" 2>&1; then
+          elif HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ../main >>"$LOG" 2>&1; then
             :
           else
             cat "$LOG"

@@ -42,9 +42,22 @@ import xml.etree.ElementTree as ET
 
 version, date = sys.argv[1], sys.argv[2]
 
+# Every change is staged in memory first and written only once all of
+# them are known to apply: a pattern that has drifted used to abort the
+# bump halfway, leaving the tree half on the old version and half on the
+# new one.
+staged = {}
+
+
+def stage_text(path):
+    if path not in staged:
+        with open(path) as f:
+            staged[path] = f.read()
+    return staged[path]
+
 
 def patch(path, pattern, replacement, count=1, last=False):
-    text = open(path).read()
+    text = stage_text(path)
     if last:
         matches = list(re.finditer(pattern, text))
         if len(matches) < count:
@@ -55,7 +68,7 @@ def patch(path, pattern, replacement, count=1, last=False):
         text, done = re.subn(pattern, replacement, text, count=count)
         if done != count:
             raise SystemExit(f"{path}: expected {count} match(es), found {done}")
-    open(path, "w").write(text)
+    staged[path] = text
 
 
 # Windows version resource.
@@ -63,16 +76,13 @@ numeric = [int(p) for p in re.split(r"[-+]", version)[0].split(".")]
 padded = numeric + [0] * (4 - len(numeric))
 display = ".".join(str(p) for p in padded[:3])
 path = "cmd/WiiUDownloader/versioninfo.json"
-with open(path) as f:
-    info = json.load(f)
+info = json.loads(stage_text(path))
 fixed = dict(zip(("Major", "Minor", "Patch", "Build"), padded[:4]))
 info["FixedFileInfo"]["FileVersion"] = fixed
 info["FixedFileInfo"]["ProductVersion"] = fixed
 info["StringFileInfo"]["FileVersion"] = display
 info["StringFileInfo"]["ProductVersion"] = display
-with open(path, "w") as f:
-    json.dump(info, f, indent=4)
-    f.write("\n")
+staged[path] = json.dumps(info, indent=4) + "\n"
 
 patch("cmd/WiiUDownloader/main.go", r'(APP_VERSION\s*=\s*")[^"]*(")', rf"\g<1>{version}\g<2>")
 
@@ -94,12 +104,40 @@ patch("packaging/flatpak/io.github.xpl0itu.wiiudownloader.metainfo.xml",
 for path in ("scripts/build-flatpak.sh", "packaging/appimage/make-appimage.sh"):
     patch(path, r'VERSION="\$\{VERSION:-[^}]*\}"', f'VERSION="${{VERSION:-{version}}}"', last=True)
 
-# Re-read every file so a silent mismatch fails the script instead of the release.
+for path, text in staged.items():
+    with open(path, "w") as f:
+        f.write(text)
+
+# Re-read every declaration and check the VALUE, not just that the file
+# still parses: a half-bumped tree used to pass this step.
+problems = []
+
 with open("cmd/WiiUDownloader/versioninfo.json") as f:
-    json.load(f)
+    info = json.load(f)
+if info["FixedFileInfo"]["FileVersion"] != fixed:
+    problems.append("versioninfo.json FixedFileInfo.FileVersion disagrees")
+
+with open("cmd/WiiUDownloader/main.go") as f:
+    if not re.search(rf'APP_VERSION\s*=\s*"{re.escape(version)}"', f.read()):
+        problems.append("main.go APP_VERSION disagrees")
+
 with open("data/Info.plist", "rb") as f:
-    plistlib.load(f)
-ET.parse("packaging/flatpak/io.github.xpl0itu.wiiudownloader.metainfo.xml")
+    plist = plistlib.load(f)
+for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+    if plist.get(key) != version:
+        problems.append(f"Info.plist {key} disagrees")
+
+release = ET.parse("packaging/flatpak/io.github.xpl0itu.wiiudownloader.metainfo.xml").getroot().find(".//release")
+if release is None or release.get("version") != version or release.get("date") != date:
+    problems.append("metainfo release disagrees")
+
+for path in ("scripts/build-flatpak.sh", "packaging/appimage/make-appimage.sh"):
+    with open(path) as f:
+        if f'VERSION="${{VERSION:-{version}}}"' not in f.read():
+            problems.append(f"{path} VERSION default disagrees")
+
+if problems:
+    raise SystemExit("version bump verification failed: " + "; ".join(problems))
 PY
 
 echo "version ${version}, flatpak release date ${date}"

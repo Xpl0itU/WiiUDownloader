@@ -62,7 +62,7 @@
             dontWrapGApps = true;
             postFixup = ''
               wrapGApp $out/bin/wiiudownloader --run '[ -e ${titleDb} ] ||
-                ${pkgs.lib.getExe pkgs.curl} -4 --compressed -fsSL -H "User-Agent: NUSspliBuilder/2.2" \
+                ${pkgs.lib.getExe pkgs.curl} -4 --compressed -fsSL --retry 3 --retry-delay 3 --max-time 120 -H "User-Agent: NUSspliBuilder/2.2" \
                   "https://napi.v10lator.de/db?t=go" | '"$out"'/bin/.wiiudownloader-wrapped --import-db - ||
                 echo "wiiudownloader: could not fetch the title database" >&2'
             '';

@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.xpl0itu.wiiudownloader</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-or-later</project_license>
+  <project_license>GPL-3.0-only</project_license>
   <name>WiiUDownloader</name>
   <summary>Download Wii U games, updates, DLC, and demos</summary>
   <description>

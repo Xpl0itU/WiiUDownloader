@@ -9,7 +9,8 @@
         "--socket=x11",
         "--socket=wayland",
         "--device=dri",
-        "--filesystem=xdg-config/WiiUDownloader:create"
+        "--filesystem=xdg-config/WiiUDownloader:create",
+        "--filesystem=home:create"
     ],
     "modules": [
         {

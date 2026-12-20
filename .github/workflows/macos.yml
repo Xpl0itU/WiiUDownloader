@@ -76,6 +76,13 @@ jobs:
       - name: Install MacPorts packages
         if: matrix.deps == 'macports'
         run: sudo /opt/local/bin/port -N install gtk4 libadwaita librsvg gobject-introspection adwaita-icon-theme shared-mime-info dylibbundler curl pkgconfig
+      - name: Add xorgproto to the pkg-config path
+        if: matrix.deps == 'brew'
+        # Homebrew's cairo.pc requires the X11 protocol packages, but
+        # xorgproto is keg-only, so its .pc files sit outside the default
+        # pkg-config search path and the gotk4 cairo build cannot find
+        # xproto/kbproto. Expose both of its pkgconfig dirs.
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix xorgproto)/share/pkgconfig:$(brew --prefix xorgproto)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
       - name: Install Go
         uses: actions/setup-go@v7
         with:

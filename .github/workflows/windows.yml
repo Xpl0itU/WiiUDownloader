@@ -164,17 +164,25 @@ jobs:
               missing=$((missing + 1))
             fi
           done < <({ dll_paths ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_paths "$loader"; done; } | sort -u)
-          # A "not found" name that exists in the Windows system
-          # directories is a system component the loader resolves from
-          # the OS on every user's machine (attestation and trust DLLs
-          # that system libraries pull in); only a name that exists
-          # nowhere is a genuinely missing dependency.
+          # A "not found" name is a genuinely missing dependency only
+          # when it is not a Windows system component. ntldd walks into
+          # system libraries, whose own imports include optional OS
+          # components (attestation, hypervisor trust, sensor DLLs)
+          # that ship with Windows, are never part of the MSYS2 prefix,
+          # and are not even installed on every runner image. Skip a
+          # name that exists in the system directories or is a known
+          # system component; fail on anything else, so a new name gets
+          # classified by a human instead of waved through.
           SYS32="$(cygpath -u "${WINDIR:-C:\\Windows}")/System32"
           SYSWOW="$(cygpath -u "${WINDIR:-C:\\Windows}")/SysWOW64"
+          SYSTEM_DLLS=" azureattestmanager.dll azureattestnormal.dll hvsifiletrust.dll pdmutilities.dll wtdsensor.dll wpaxholder.dll wtdccm.dll "
           while IFS= read -r dll; do
             if [ -f "$SYS32/$dll" ] || [ -f "$SYSWOW/$dll" ]; then
               continue
             fi
+            case "$SYSTEM_DLLS" in
+              *" $(echo "$dll" | tr '[:upper:]' '[:lower:]') "*) continue ;;
+            esac
             echo "::error::$dll was not found by ntldd (missing from the MSYS2 prefix)"
             missing=$((missing + 1))
           done < <({ dll_missing ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_missing "$loader"; done; } | sort -u)

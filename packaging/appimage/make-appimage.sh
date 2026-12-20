@@ -21,14 +21,28 @@ export UPINFO="gh-releases-zsync|Xpl0itU|WiiUDownloader|latest|WiiUDownloader-Li
 export GTK_CLASS_FIX=1
 
 quick-sharun /usr/bin/wiiudownloader
-quick-sharun --make-appimage
+
+# quick-sharun's bundled appimagetool only writes DwarFS images, which
+# SquashFS-only tooling (e.g. the AppImageHub catalog) cannot read, so pack
+# the AppDir built above with the classic AppImageKit appimagetool instead:
+# same payload, plain SquashFS image. The AppDir already has the desktop
+# entry and icon at its root from the quick-sharun run. No FUSE inside the
+# container, so appimagetool itself is extracted before use.
+APPIMAGETOOL_TMP=$(mktemp -d)
+curl -fsSL -o "$APPIMAGETOOL_TMP/appimagetool.AppImage" \
+	"https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-$ARCH.AppImage"
+chmod +x "$APPIMAGETOOL_TMP/appimagetool.AppImage"
+(cd "$APPIMAGETOOL_TMP" && ./appimagetool.AppImage --appimage-extract >/dev/null 2>&1)
+mkdir -p "$OUTPATH"
+"$APPIMAGETOOL_TMP/squashfs-root/AppRun" \
+	--updateinformation "$UPINFO" ./AppDir "$OUTPATH/$OUTNAME"
 
 # The self-updater can only update from the .zsync, so a release without it is
-# a broken release. quick-sharun normally emits it from UPINFO; make it anyway
+# a broken release. appimagetool normally emits it from UPINFO; make it anyway
 # if it did not, then fail rather than publish an AppImage that cannot update.
 appimage=$(echo ./dist/*.AppImage)
 if [ ! -f "$appimage.zsync" ]; then
-	echo "quick-sharun produced no .zsync, generating one with zsyncmake..."
+	echo "appimagetool produced no .zsync, generating one with zsyncmake..."
 	zsyncmake -u "${appimage##*/}" "$appimage"
 fi
 if [ ! -f "$appimage.zsync" ]; then

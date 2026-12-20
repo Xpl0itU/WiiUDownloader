@@ -164,7 +164,17 @@ jobs:
               missing=$((missing + 1))
             fi
           done < <({ dll_paths ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_paths "$loader"; done; } | sort -u)
+          # A "not found" name that exists in the Windows system
+          # directories is a system component the loader resolves from
+          # the OS on every user's machine (attestation and trust DLLs
+          # that system libraries pull in); only a name that exists
+          # nowhere is a genuinely missing dependency.
+          SYS32="$(cygpath -u "${WINDIR:-C:\\Windows}")/System32"
+          SYSWOW="$(cygpath -u "${WINDIR:-C:\\Windows}")/SysWOW64"
           while IFS= read -r dll; do
+            if [ -f "$SYS32/$dll" ] || [ -f "$SYSWOW/$dll" ]; then
+              continue
+            fi
             echo "::error::$dll was not found by ntldd (missing from the MSYS2 prefix)"
             missing=$((missing + 1))
           done < <({ dll_missing ../main.exe; for loader in lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do dll_missing "$loader"; done; } | sort -u)

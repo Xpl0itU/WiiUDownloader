@@ -82,8 +82,16 @@ echo "Verifying the bundle..."
 # need must be in dist/, and ntldd must not report any dependency as not
 # found (those lines carry no path, so the copy greps above drop them).
 missing=0
+SYS32="$(cygpath -u "${WINDIR:-C:\\Windows}")/System32"
+SYSWOW="$(cygpath -u "${WINDIR:-C:\\Windows}")/SysWOW64"
 for bin in main.exe dist/lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll; do
     while IFS= read -r dll; do
+        # Names that exist in the Windows system directories are OS
+        # components, not bundle dependencies; only a name that exists
+        # nowhere is genuinely missing.
+        if [ -f "$SYS32/$dll" ] || [ -f "$SYSWOW/$dll" ]; then
+            continue
+        fi
         echo "error: $dll was not found by ntldd (missing from the MSYS2 prefix)"
         missing=$((missing + 1))
     done < <(${MSYSTEM_PREFIX}/bin/ntldd -R "$bin" | awk '$2 == "=>" && $3 == "not" && tolower($1) !~ /^(api|ext)-ms-/ { print $1 }' | sort -u)

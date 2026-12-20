@@ -246,9 +246,10 @@ func flattenFST(table *fstfmt.Table, tmd *TMD) ([]TitleFile, error) {
 
 // DownloadFiles fetches the contents the selected paths need, then extracts
 // exactly those files under outputDir, keeping the FST's directory tree.
-func (t *TitleFileTree) DownloadFiles(outputDir string, paths []string, progressReporter ProgressReporter) error {
+// It returns how many files were extracted.
+func (t *TitleFileTree) DownloadFiles(outputDir string, paths []string, progressReporter ProgressReporter) (int, error) {
 	if t == nil {
-		return errors.New("no title file tree")
+		return 0, errors.New("no title file tree")
 	}
 	wanted := make(map[string]struct{}, len(paths))
 	for _, path := range paths {
@@ -268,11 +269,11 @@ func (t *TitleFileTree) DownloadFiles(outputDir string, paths []string, progress
 		needed[file.ContentID] = struct{}{}
 	}
 	if len(selected) == 0 {
-		return nil
+		return 0, errors.New("none of the selected files exist in this title")
 	}
 
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return err
+		return 0, err
 	}
 
 	if progressReporter != nil {
@@ -284,7 +285,7 @@ func (t *TitleFileTree) DownloadFiles(outputDir string, paths []string, progress
 	var totalSize int64
 	for index := range needed {
 		if int(index) >= len(t.contents) {
-			return fmt.Errorf("invalid content index %d", index)
+			return 0, fmt.Errorf("invalid content index %d", index)
 		}
 		content := t.contents[index]
 		if _, err := os.Stat(t.contentPath(index)); err == nil {
@@ -300,28 +301,34 @@ func (t *TitleFileTree) DownloadFiles(outputDir string, paths []string, progress
 	sort.Slice(missing, func(i, j int) bool { return missing[i].ID < missing[j].ID })
 	for _, content := range missing {
 		if progressReporter != nil && progressReporter.Cancelled() {
-			return nil
+			return 0, nil
 		}
 		if err := downloadContentFile(context.Background(), progressReporter, t.client, baseURL, t.workDir, content); err != nil {
-			return err
+			// A cancel that lands mid-download surfaces as an error from
+			// the download; the queue flow treats it as a quiet stop, and
+			// so does this one.
+			if progressReporter != nil && progressReporter.Cancelled() {
+				return 0, nil
+			}
+			return 0, err
 		}
 	}
 
 	for i, file := range selected {
 		if progressReporter != nil {
 			if progressReporter.Cancelled() {
-				return nil
+				return 0, nil
 			}
 			progressReporter.UpdateDecryptionProgress(float64(i) / float64(len(selected)))
 		}
 		if err := t.extractFile(file, outputDir); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if progressReporter != nil {
 		progressReporter.UpdateDecryptionProgress(1)
 	}
-	return nil
+	return len(selected), nil
 }
 
 func (t *TitleFileTree) contentPath(index uint16) string {

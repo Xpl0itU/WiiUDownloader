@@ -22,12 +22,18 @@ URL="https://napi.v10lator.de/db?t=go"
 UA="NUSspliBuilder/2.2"
 
 # Raw downloads carry "var titleEntry ="; the build steps transform that
-# in place into "TitleDatabase =", which is just as usable.
+# in place into "TitleDatabase =", which is just as usable. The size floor
+# rejects truncated copies that still contain the marker: the frozen
+# catalog is ~328 KB, so anything under 300 KB is not the whole database.
+MIN_DB_BYTES=300000
 usable_db() {
-    [ -s db.go ] && { grep -q 'var titleEntry =' db.go || grep -q 'TitleDatabase =' db.go; }
+    f=$1
+    [ -s "$f" ] || return 1
+    [ "$(wc -c < "$f" | tr -d ' ')" -ge $MIN_DB_BYTES ] || return 1
+    grep -q 'var titleEntry =' "$f" || grep -q 'TitleDatabase =' "$f"
 }
 
-if usable_db; then
+if usable_db db.go; then
     echo "fetch-db: usable db.go already present, skipping fetch"
     exit 0
 fi
@@ -37,7 +43,7 @@ try_bin() {
     command -v "$bin" >/dev/null 2>&1 || return 1
     attempt=1
     while [ $attempt -le 4 ]; do
-        if "$bin" -4 --http1.1 --compressed --retry 3 --retry-delay 3 --retry-all-errors -Lo db.go.tmp -H "User-Agent: $UA" "$URL" && [ -s db.go.tmp ] && grep -q 'var titleEntry =' db.go.tmp; then
+        if "$bin" -4 --http1.1 --compressed --retry 3 --retry-delay 3 --retry-all-errors -Lo db.go.tmp -H "User-Agent: $UA" "$URL" && usable_db db.go.tmp; then
             mv db.go.tmp db.go
             return 0
         fi

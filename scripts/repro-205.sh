@@ -51,6 +51,11 @@ export XDG_RUNTIME_DIR=$WL_DIR
 weston --backend=headless --socket=repro205 --idle-time=0 >"$OUT/weston.log" 2>&1 &
 WESTON_PID=$!
 sleep 2
+if ! kill -0 "$WESTON_PID" 2>/dev/null; then
+    echo "ERROR: weston died at startup; the Wayland cells cannot run. Log follows." >&2
+    cat "$OUT/weston.log" >&2
+    exit 1
+fi
 
 for renderer in unset cairo gl ngl; do
     if [ "$renderer" = unset ]; then

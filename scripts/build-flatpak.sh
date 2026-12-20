@@ -48,6 +48,18 @@ if [ ! -f WiiUDownloader ]; then
   docker run --rm -v "$PWD":/project wiiu-builder bash -lc \
     "sh scripts/fetch-db.sh && if grep -q 'var titleEntry =' db.go; then if grep -q 'type TitleEntry struct' db.go; then sed -i '/type TitleEntry struct/,/}/d' db.go; fi && sed -i 's/var titleEntry =/func init() { TitleDatabase =/' db.go && echo '}' >> db.go; fi && go build -C cmd/WiiUDownloader -o ../../WiiUDownloader ."
 fi
+
+# A pre-existing binary is bundled as-is; make sure it targets this arch,
+# since a stale or cross-built one installs fine and then dies with an
+# exec-format error on the user's machine.
+case "$QARCH" in
+  x86_64)  FILEPAT="x86-64" ;;
+  aarch64) FILEPAT="aarch64" ;;
+esac
+case "$(file -b WiiUDownloader)" in
+  *"$FILEPAT"*) ;;
+  *) echo "ERROR: ./WiiUDownloader is not a $QARCH binary: $(file -b WiiUDownloader)" >&2; exit 1 ;;
+esac
 # 2) Assemble the flatpak from the prebuilt binary. Runtime/sdk install into
 #    the SYSTEM flatpak dir (named volume -> downloads survive container exit).
 #    flatpak-builder must be invoked with --user here (with these volumes it

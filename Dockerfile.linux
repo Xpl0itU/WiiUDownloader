@@ -16,7 +16,7 @@ RUN mkdir -p /usr/share/man/man1 /usr/share/man/man2 && \
     rm -f /etc/ssl/certs/ca-bundle.crt && \
     apt -y --no-install-recommends reinstall ca-certificates && \
     update-ca-certificates && \
-    curl -sSL https://raw.githubusercontent.com/Xpl0itU/apt-fast/main/install.sh | bash
+    curl -sSL https://raw.githubusercontent.com/Xpl0itU/apt-fast/909639051e1f9ca6b6f9a3928c41aae700ba7469/install.sh | bash
 
 RUN apt-fast -y --no-install-recommends update && \
     apt-fast -y --no-install-recommends upgrade && \

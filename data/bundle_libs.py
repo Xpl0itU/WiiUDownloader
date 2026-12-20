@@ -102,6 +102,12 @@ def verify_bundle(main_exe: str, macos_path: str) -> None:
         for dep in load_commands(binary):
             if dep.startswith(("/usr/lib/", "/System/")):
                 continue
+            if dep.startswith(("/opt/homebrew", "/opt/local", "/usr/local")):
+                # Still an absolute build-machine path: dyld would load it
+                # from there, not from the bundle, even if the basename is
+                # bundled. The rewrite step failed to relativize this dep.
+                missing.append(f"{os.path.basename(binary)} -> {dep} (absolute prefix not rewritten)")
+                continue
             if os.path.basename(dep) not in bundled:
                 missing.append(f"{os.path.basename(binary)} -> {dep}")
 

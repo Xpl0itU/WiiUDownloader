@@ -14,6 +14,12 @@ def _run(cmd: str, run_fn: Optional[Callable[[str], object]] = None) -> subproce
     return subprocess.run(cmd, shell=True, capture_output=True, text=True)
 
 
+def _run_checked(cmd: str, run_fn: Optional[Callable[[str], object]] = None) -> None:
+    res = _run(cmd, run_fn)
+    if res.returncode != 0:
+        raise RuntimeError(f"command failed ({res.returncode}): {cmd}\n{res.stderr.strip()}")
+
+
 def get_absolute_deps(binary_path: str, run_fn: Optional[Callable[[str], object]] = None) -> List[str]:
     res = _run(f'otool -L "{binary_path}"', run_fn)
     if res.returncode != 0:
@@ -62,7 +68,9 @@ def add_rpath_if_missing(
 ) -> bool:
     if new_rpath in get_existing_rpaths(binary_path, run_fn):
         return False
-    _run(f'install_name_tool -add_rpath "{new_rpath}" "{binary_path}"', run_fn)
+    _run_checked(f'install_name_tool -add_rpath "{new_rpath}" "{binary_path}"', run_fn)
+    if new_rpath not in get_existing_rpaths(binary_path, run_fn):
+        raise RuntimeError(f"rpath {new_rpath} still missing after -add_rpath on {binary_path}")
     return True
 
 
@@ -73,14 +81,14 @@ def rewrite_binary(
 ) -> None:
     for dep in get_absolute_deps(binary_path, run_fn):
         basename = os.path.basename(dep)
-        _run(
+        _run_checked(
             f'install_name_tool -change "{dep}" "@rpath/{basename}" "{binary_path}"',
             run_fn,
         )
 
     if not is_main_exe:
         basename = os.path.basename(binary_path)
-        _run(f'install_name_tool -id "@rpath/{basename}" "{binary_path}"', run_fn)
+        _run_checked(f'install_name_tool -id "@rpath/{basename}" "{binary_path}"', run_fn)
 
     if is_main_exe:
         add_rpath_if_missing(binary_path, "@executable_path/lib", run_fn)

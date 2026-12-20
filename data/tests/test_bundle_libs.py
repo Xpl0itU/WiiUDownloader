@@ -139,6 +139,11 @@ class UniversalBinaryParsingTest(unittest.TestCase):
         )
 
     def test_verify_bundle_passes_for_a_universal_executable(self):
+        # Post-rewrite state: every dep is @rpath-relative, which is what
+        # verify_bundle is called on in both bundle scripts.
+        rewritten = UNIVERSAL_OTOOL_OUTPUT.replace(
+            "/opt/homebrew/opt/gtk4/lib/libgtk-4.1.dylib", "@rpath/libgtk-4.1.dylib"
+        )
         with tempfile.TemporaryDirectory() as root:
             macos = os.path.join(root, "Contents", "MacOS")
             os.makedirs(os.path.join(macos, "lib"))
@@ -147,10 +152,27 @@ class UniversalBinaryParsingTest(unittest.TestCase):
             for lib in ("libgtk-4.1.dylib", "libwebp.7.dylib"):
                 open(os.path.join(macos, "lib", lib), "w").close()
             out = io.StringIO()
-            with fake_otool(UNIVERSAL_OTOOL_OUTPUT):
+            with fake_otool(rewritten):
                 with contextlib.redirect_stdout(out):
                     verify_bundle(main_exe, macos)
         self.assertIn("verification passed", out.getvalue())
+
+    def test_verify_bundle_fails_when_a_dep_keeps_an_absolute_prefix(self):
+        # A dep still recorded as /opt/homebrew/... would be loaded from the
+        # build machine's prefix, not the bundle, even though its basename
+        # is bundled. Verification must fail, not pass on the basename.
+        with tempfile.TemporaryDirectory() as root:
+            macos = os.path.join(root, "Contents", "MacOS")
+            os.makedirs(os.path.join(macos, "lib"))
+            main_exe = os.path.join(macos, "WiiUDownloader")
+            open(main_exe, "w").close()
+            for lib in ("libgtk-4.1.dylib", "libwebp.7.dylib"):
+                open(os.path.join(macos, "lib", lib), "w").close()
+            with fake_otool(UNIVERSAL_OTOOL_OUTPUT):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        with self.assertRaises(SystemExit):
+                            verify_bundle(main_exe, macos)
 
 
 if __name__ == "__main__":

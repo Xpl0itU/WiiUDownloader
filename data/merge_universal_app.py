@@ -17,28 +17,60 @@ def run_lipo(output_path, input_paths):
     subprocess.check_call(cmd)
 
 
-def rewrite_loaders_cache_paths(cache_text, old_bundle_paths, new_bundle_path):
-    """Rewrite absolute bundle paths inside loaders.cache to the final app path."""
-    rewritten = cache_text
-    for old_bundle_path in old_bundle_paths:
-        if old_bundle_path:
-            rewritten = rewritten.replace(old_bundle_path, new_bundle_path)
-    return rewritten
+def parse_loaders_cache(cache_text):
+    """Split a loaders.cache into {loader basename: entry block}.
+
+    Each entry block starts with the quoted loader path; the header comment
+    block does not, so it drops out naturally.
+    """
+    entries = {}
+    for block in cache_text.split("\n\n"):
+        block = block.strip("\n")
+        if not block.strip():
+            continue
+        first_line = block.splitlines()[0].strip()
+        if not first_line.startswith('"'):
+            continue
+        entries[os.path.basename(first_line.strip('"'))] = block
+    return entries
 
 
-def rewrite_output_loaders_cache(output_app, old_bundle_paths):
-    cache_path = os.path.join(output_app, "Contents", "Resources", "loaders.cache")
-    if not os.path.exists(cache_path):
+def rewrite_output_loaders_cache(output_app, source_apps):
+    """Write the union of both legs' loaders.cache into the universal app.
+
+    The output starts as a copy of one leg, so its shipped cache describes
+    only that leg's loaders. The legs do not ship identical sets (different
+    providers name and include loaders differently), so entries from both
+    caches are required for every bundled loader to work on both archs.
+    Entry paths are already @executable_path-relative in both legs.
+    """
+    merged = {}
+    for app in source_apps:
+        cache_path = os.path.join(app, "Contents", "Resources", "loaders.cache")
+        if not os.path.exists(cache_path):
+            continue
+        with open(cache_path, "r", encoding="utf-8") as f:
+            for name, block in parse_loaders_cache(f.read()).items():
+                merged.setdefault(name, block)
+
+    out_cache = os.path.join(output_app, "Contents", "Resources", "loaders.cache")
+    if not merged:
+        if os.path.exists(out_cache):
+            os.remove(out_cache)
+        print("Warning: no loaders.cache in either leg; shipping none")
         return
 
-    with open(cache_path, "r", encoding="utf-8") as f:
-        cache_text = f.read()
-
-    rewritten = rewrite_loaders_cache_paths(cache_text, old_bundle_paths, output_app)
-    if rewritten != cache_text:
-        with open(cache_path, "w", encoding="utf-8") as f:
-            f.write(rewritten)
-        print(f"Rewrote loaders.cache paths for {output_app}")
+    header = (
+        "# GdkPixbuf Image Loader Modules file\n"
+        "# Automatically generated file, do not edit\n"
+        "# Merged from both architecture bundles by merge_universal_app.py\n"
+        "#\n\n"
+    )
+    with open(out_cache, "w", encoding="utf-8") as f:
+        f.write(header)
+        for name in sorted(merged):
+            f.write(merged[name] + "\n\n")
+    print(f"Merged loaders.cache: {len(merged)} loaders from {len(source_apps)} bundles")
 
 
 def install_output_theme_aliases(output_app):
@@ -99,9 +131,14 @@ def merge_apps(intel_app, arm_app, output_app):
                         try:
                             run_lipo(out_dylib, [intel_dylib, arm_dylib])
                         except subprocess.CalledProcessError:
+                            # Shipping the surviving single-arch copy would
+                            # pass every name-based bundle check and only
+                            # fail on the other architecture's machines.
                             print(
-                                f"Warning: Failed to merge {rel_path}. Maybe it's already universal or specific to one arch?"
+                                f"ERROR: lipo failed for {rel_path}; refusing to ship a single-arch binary in the universal bundle",
+                                file=sys.stderr,
                             )
+                            sys.exit(1)
                     else:
                         print(f"Warning: {rel_path} missing in one architecture.")
         # The walk above only sees files the ARM bundle has. A dylib that

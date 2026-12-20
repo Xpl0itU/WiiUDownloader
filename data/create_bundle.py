@@ -204,11 +204,15 @@ if os.path.exists(query_loaders) and bundled_loaders:
         svg_present = "libpixbufloader_svg.so" in cache_content
         print(f"Created loaders.cache ({len(bundled_loaders)} loaders, svg={'OK' if svg_present else 'MISSING'}, paths=@executable_path)")
     else:
-        open(cache_path, "w").close()
-        print("Warning: gdk-pixbuf-query-loaders failed, created empty loaders.cache")
+        # Ship no cache at all rather than an empty one: the app treats an
+        # existing cache as valid but regenerates a missing one at runtime.
+        if os.path.exists(cache_path):
+            os.remove(cache_path)
+        print("Warning: gdk-pixbuf-query-loaders failed, shipping no loaders.cache")
 else:
-    open(cache_path, "w").close()
-    print("Warning: gdk-pixbuf-query-loaders not found or no loaders, created empty loaders.cache")
+    if os.path.exists(cache_path):
+        os.remove(cache_path)
+    print("Warning: gdk-pixbuf-query-loaders not found or no loaders, shipping no loaders.cache")
 
 # GIO modules
 gio_dest = os.path.join(lib_path, "gio-modules")
@@ -247,9 +251,10 @@ for root, dirs, files in os.walk(macos_path):
 
 # vtool only on main exe and dylibs (not .so which lack LC_BUILD_VERSION)
 set_minimum_macos_version(main_exe)
-for f in os.listdir(lib_path):
-    if f.endswith(".dylib"):
-        set_minimum_macos_version(os.path.join(lib_path, f))
+for root, _, files in os.walk(lib_path):
+    for f in files:
+        if f.endswith(".dylib"):
+            set_minimum_macos_version(os.path.join(root, f))
 
 
 verify_bundle(main_exe, macos_path)

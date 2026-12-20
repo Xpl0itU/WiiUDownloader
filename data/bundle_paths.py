@@ -38,6 +38,22 @@ def get_absolute_deps(binary_path: str, run_fn: Optional[Callable[[str], object]
     return deps
 
 
+def get_rpath_deps(binary_path: str, run_fn: Optional[Callable[[str], object]] = None) -> List[str]:
+    res = _run(f'otool -L "{binary_path}"', run_fn)
+    if res.returncode != 0:
+        return []
+    deps: List[str] = []
+    for line in res.stdout.split("\n"):
+        line = line.strip()
+        match = re.match(r"^(.+?)\s+\(compatibility version", line)
+        if not match:
+            continue
+        dep_path = match.group(1).strip()
+        if dep_path.startswith("@rpath/"):
+            deps.append(dep_path)
+    return deps
+
+
 def get_existing_rpaths(
     binary_path: str,
     run_fn: Optional[Callable[[str], object]] = None,
@@ -68,7 +84,20 @@ def add_rpath_if_missing(
 ) -> bool:
     if new_rpath in get_existing_rpaths(binary_path, run_fn):
         return False
-    _run_checked(f'install_name_tool -add_rpath "{new_rpath}" "{binary_path}"', run_fn)
+    cmd = f'install_name_tool -add_rpath "{new_rpath}" "{binary_path}"'
+    res = _run(cmd, run_fn)
+    if res.returncode != 0:
+        # Some dylibs (MacPorts' libiconv is the known case) have no header
+        # room for another load command, so the rpath physically cannot be
+        # added and install_name_tool exits 1. That only breaks the bundle
+        # if the binary actually resolves a dependency through @rpath; a
+        # leaf library loses nothing, so tolerate it there and stay fatal
+        # everywhere else.
+        if not get_rpath_deps(binary_path, run_fn):
+            print(f"Warning: could not add rpath {new_rpath} to {binary_path} "
+                  f"(no header room); it has no @rpath deps, continuing")
+            return False
+        raise RuntimeError(f"command failed ({res.returncode}): {cmd}\n{res.stderr.strip()}")
     if new_rpath not in get_existing_rpaths(binary_path, run_fn):
         raise RuntimeError(f"rpath {new_rpath} still missing after -add_rpath on {binary_path}")
     return True

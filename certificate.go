@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path"
 	"sync"
 )
 
@@ -25,16 +24,25 @@ func getDefaultCert(progressReporter ProgressReporter, client *http.Client) ([]b
 	if hasCetkCertData(cetkData) {
 		return cetkData[CETK_CERT_START_OFFSET : CETK_CERT_START_OFFSET+CETK_CERT_SIZE], nil
 	}
-	cetkDir := path.Join(os.TempDir(), "cetk")
-	if err := downloadFile(progressReporter, client, "http://ccs.cdn.c.shop.nintendowifi.net/ccs/download/000500101000400a/cetk", cetkDir, true); err != nil {
-		return nil, err
-	}
-	data, err := os.ReadFile(cetkDir)
+	// Download to a unique temp path, never a fixed one: a leftover or
+	// planted file at a predictable $TMPDIR/cetk was read back and sliced
+	// into generated certs with only a length check. The placeholder file
+	// CreateTemp makes is removed again before the download, because an
+	// existing empty file would be mistaken for a completed download.
+	tmpFile, err := os.CreateTemp("", "cetk-*")
 	if err != nil {
 		return nil, err
 	}
+	cetkPath := tmpFile.Name()
+	tmpFile.Close()
+	os.Remove(cetkPath)
+	defer os.Remove(cetkPath)
 
-	if err := os.Remove(cetkDir); err != nil {
+	if err := downloadFile(progressReporter, client, "http://ccs.cdn.c.shop.nintendowifi.net/ccs/download/000500101000400a/cetk", cetkPath, true); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(cetkPath)
+	if err != nil {
 		return nil, err
 	}
 
@@ -45,12 +53,16 @@ func getDefaultCert(progressReporter ProgressReporter, client *http.Client) ([]b
 	return nil, fmt.Errorf("failed to download OSv10 cetk, length: %d", len(data))
 }
 
-func GenerateCert(tmd *TMD, outputPath string, progressReporter ProgressReporter, client *http.Client) error {
+func GenerateCert(tmd *TMD, outputPath string, progressReporter ProgressReporter, client *http.Client) (err error) {
 	cert, err := os.Create(outputPath)
 	if err != nil {
 		return err
 	}
-	defer cert.Close()
+	defer func() {
+		if closeErr := cert.Close(); err == nil {
+			err = closeErr
+		}
+	}()
 
 	if _, err := cert.Write(tmd.Certificate1); err != nil {
 		return err
@@ -72,5 +84,15 @@ func GenerateCert(tmd *TMD, outputPath string, progressReporter ProgressReporter
 }
 
 func hasCetkCertData(data []byte) bool {
-	return len(data) >= CETK_CERT_START_OFFSET+CETK_CERT_SIZE
+	if len(data) < CETK_CERT_START_OFFSET+CETK_CERT_SIZE {
+		return false
+	}
+	// Both the ticket and the embedded certificate start with a Wii
+	// signature type (0x00010000-0x00010005). Length alone accepted any
+	// file long enough.
+	return isWiiSigType(data) && isWiiSigType(data[CETK_CERT_START_OFFSET:])
+}
+
+func isWiiSigType(b []byte) bool {
+	return len(b) >= 4 && b[0] == 0x00 && b[1] == 0x01 && b[2] == 0x00 && b[3] <= 0x05
 }

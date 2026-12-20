@@ -125,7 +125,7 @@ func FetchTitleFileTree(titleID uint64, version int, client *http.Client) (tree 
 
 	fstContent := tmd.Contents[0]
 	fstPath := filepath.Join(workDir, fstContent.CIDStr+".app")
-	if err = downloadContentFile(context.Background(), nil, client, baseURL, workDir, fstContent); err != nil {
+	if err = downloadContentFile(context.Background(), nil, client, baseURL, workDir, fstContent, titleCipher); err != nil {
 		return nil, err
 	}
 
@@ -166,27 +166,34 @@ func FetchTitleFileTree(titleID uint64, version int, client *http.Client) (tree 
 	}, nil
 }
 
-// downloadContentFile fetches one content (and its .h3 when hashed) into dir.
-func downloadContentFile(ctx context.Context, progressReporter ProgressReporter, client *http.Client, baseURL, dir string, content Content) error {
-	opts := downloadOptions{
+// downloadContentFile fetches one content (and its .h3 when hashed) into
+// dir, verifying both against the TMD exactly like the main download flow:
+// the .h3 first (the content check needs it), then the content itself. A
+// file already on disk is only reused when it passes the same checks;
+// downloadFileWithOptions re-downloads it otherwise.
+func downloadContentFile(ctx context.Context, progressReporter ProgressReporter, client *http.Client, baseURL, dir string, content Content, cipherHashTree cipher.Block) error {
+	var h3Path string
+	if content.Type&CONTENT_TYPE_HASHED != 0 {
+		h3Path = filepath.Join(dir, content.CIDStr+".h3")
+		if err := downloadFileWithOptions(ctx, progressReporter, client, fmt.Sprintf("%s/%s.h3", baseURL, content.CIDStr), h3Path, downloadOptions{
+			ExpectedSize: expectedH3DownloadSize(content),
+			DoRetries:    true,
+			AllowResume:  true,
+			UserAgent:    "WiiUDownloader",
+			Validate: func(path string) error {
+				return verifyH3File(path, content)
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return downloadFileWithOptions(ctx, progressReporter, client, fmt.Sprintf("%s/%s", baseURL, content.CIDStr), filepath.Join(dir, content.CIDStr+".app"), downloadOptions{
 		ExpectedSize: expectedContentDownloadSize(content),
 		DoRetries:    true,
 		AllowResume:  true,
 		UserAgent:    "WiiUDownloader",
-	}
-	if err := downloadFileWithOptions(ctx, progressReporter, client, fmt.Sprintf("%s/%s", baseURL, content.CIDStr), filepath.Join(dir, content.CIDStr+".app"), opts); err != nil {
-		return err
-	}
-	if content.Type&CONTENT_TYPE_HASHED == 0 {
-		return nil
-	}
-	return downloadFileWithOptions(ctx, progressReporter, client, fmt.Sprintf("%s/%s.h3", baseURL, content.CIDStr), filepath.Join(dir, content.CIDStr+".h3"), downloadOptions{
-		ExpectedSize: expectedH3DownloadSize(content),
-		DoRetries:    true,
-		AllowResume:  true,
-		UserAgent:    "WiiUDownloader",
 		Validate: func(path string) error {
-			return verifyH3File(path, content)
+			return verifyContentFile(path, h3Path, content, cipherHashTree)
 		},
 	})
 }
@@ -281,29 +288,31 @@ func (t *TitleFileTree) DownloadFiles(outputDir string, paths []string, progress
 	}
 
 	baseURL := fmt.Sprintf("http://ccs.cdn.c.shop.nintendowifi.net/ccs/download/%016x", t.TitleID)
-	var missing []Content
+	var toFetch []Content
 	var totalSize int64
 	for index := range needed {
 		if int(index) >= len(t.contents) {
 			return 0, fmt.Errorf("invalid content index %d", index)
 		}
 		content := t.contents[index]
-		if _, err := os.Stat(t.contentPath(index)); err == nil {
-			continue
-		}
-		missing = append(missing, content)
+		toFetch = append(toFetch, content)
 		totalSize += expectedContentDownloadSize(content) + expectedH3DownloadSize(content)
 	}
 	if progressReporter != nil {
 		progressReporter.SetDownloadSize(totalSize)
 	}
 
-	sort.Slice(missing, func(i, j int) bool { return missing[i].ID < missing[j].ID })
-	for _, content := range missing {
+	// Every needed content goes through downloadContentFile, even one
+	// already on disk: it is only reused after passing the same hash
+	// verification as a fresh download, and re-downloaded when it fails.
+	// Trusting an existing file on sight here let corrupt bytes extract
+	// as a successful result.
+	sort.Slice(toFetch, func(i, j int) bool { return toFetch[i].ID < toFetch[j].ID })
+	for _, content := range toFetch {
 		if progressReporter != nil && progressReporter.Cancelled() {
 			return 0, nil
 		}
-		if err := downloadContentFile(context.Background(), progressReporter, t.client, baseURL, t.workDir, content); err != nil {
+		if err := downloadContentFile(context.Background(), progressReporter, t.client, baseURL, t.workDir, content, t.cipher); err != nil {
 			// A cancel that lands mid-download surfaces as an error from
 			// the download; the queue flow treats it as a quiet stop, and
 			// so does this one.

@@ -6,42 +6,23 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
-var removableEncryptedExtensions = []string{".app", ".h3"}
-
-func doDeleteEncryptedContents(path string) error {
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		return err
+// doDeleteEncryptedContents removes the encrypted files of the title the
+// TMD describes: its own contents and its title.tmd/.tik/.cert. It used to
+// delete every .app and .h3 in the folder by extension, which destroyed
+// other titles' files whenever a folder was shared.
+func doDeleteEncryptedContents(path string, tmd *TMD) error {
+	names := []string{"title.tmd", "title.tik", "title.cert"}
+	for _, content := range tmd.Contents {
+		names = append(names, content.CIDStr+".app", content.CIDStr+".h3")
 	}
-
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-
-		name := entry.Name()
-		if hasRemovableEncryptedExtension(name) ||
-			name == "title.tmd" ||
-			name == "title.tik" ||
-			name == "title.cert" {
-			if err := os.Remove(filepath.Join(path, name)); err != nil {
-				return err
-			}
+	for _, name := range names {
+		if err := os.Remove(filepath.Join(path, name)); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 	}
 	return nil
-}
-
-func hasRemovableEncryptedExtension(name string) bool {
-	for _, ext := range removableEncryptedExtensions {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
 }
 
 // FetchTitleTMD downloads and parses a title's TMD, which lists the contents a

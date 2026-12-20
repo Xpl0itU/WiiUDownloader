@@ -90,7 +90,7 @@ func DecryptContents(path string, progressReporter ProgressReporter, deleteEncry
 		progressReporter.UpdateDecryptionProgress(1.0)
 	}
 	if deleteEncryptedContents {
-		if err := doDeleteEncryptedContents(path); err != nil {
+		if err := doDeleteEncryptedContents(path, tmd); err != nil {
 			log.Printf("failed to remove encrypted contents in %q: %v", path, err)
 		}
 	}

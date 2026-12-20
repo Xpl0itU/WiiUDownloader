@@ -71,7 +71,11 @@ func GenerateKeyWithType(tid string, keyType uint8) ([]byte, error) {
 
 	password, ok := titleKeyPasswords[keyType]
 	if !ok {
-		password = keygen_pw
+		// An out-of-range key type comes from a corrupt or hand-edited
+		// title database. Silently falling back to the default password
+		// generated a wrong title key that only failed much later, as
+		// content hash errors.
+		return nil, fmt.Errorf("unknown title key type %d", keyType)
 	}
 	key := pbkdf2WithSHA1(password, md5sum[:], 20, 16)
 

@@ -152,23 +152,34 @@ func persistDownloadState(path string, state downloadState, rewrite bool) error 
 	snapshot := append(data, '\n')
 
 	if rewrite {
-		file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, downloadFilePerm)
+		// Write the replacement journal beside the old one and rename it
+		// over: truncating in place left a window where a crash tore the
+		// journal and the whole download restarted from zero.
+		tmp, err := os.CreateTemp(dir, ".resume-*.tmp")
 		if err != nil {
 			return err
 		}
-		if _, err := file.Write(resumeJournalHeader); err != nil {
-			file.Close()
+		tmpPath := tmp.Name()
+		if _, err := tmp.Write(resumeJournalHeader); err != nil {
+			tmp.Close()
+			os.Remove(tmpPath)
 			return err
 		}
-		if _, err := file.Write(snapshot); err != nil {
-			file.Close()
+		if _, err := tmp.Write(snapshot); err != nil {
+			tmp.Close()
+			os.Remove(tmpPath)
 			return err
 		}
-		if err := file.Sync(); err != nil {
-			file.Close()
+		if err := tmp.Sync(); err != nil {
+			tmp.Close()
+			os.Remove(tmpPath)
 			return err
 		}
-		return file.Close()
+		if err := tmp.Close(); err != nil {
+			os.Remove(tmpPath)
+			return err
+		}
+		return os.Rename(tmpPath, path)
 	}
 
 	hasHeader, err := resumeStateHasJournalHeader(path)
@@ -371,6 +382,13 @@ func verifyPartialFile(partPath string, state *downloadState) (int64, bool, erro
 	if state.PartialSegment != nil {
 		segment := *state.PartialSegment
 		if segment.Offset != validOffset || segment.Size <= 0 || segment.Size > state.SegmentSize {
+			// The partial is dropped from the state, so its bytes must go
+			// too: left in place they sit past the verified offset, and
+			// finalization would re-hash them into the journal as if
+			// they had just been downloaded.
+			if err := file.Truncate(validOffset); err != nil {
+				return 0, false, err
+			}
 			state.PartialSegment = nil
 			state.VerifiedOffset = validOffset
 			return validOffset, true, nil

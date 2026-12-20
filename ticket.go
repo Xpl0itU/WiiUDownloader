@@ -55,7 +55,7 @@ var (
 	ticketTemplateErr  error
 )
 
-func GenerateTicket(path string, titleID uint64, titleKey []byte, titleVersion uint16) error {
+func GenerateTicket(path string, titleID uint64, titleKey []byte, titleVersion uint16) (err error) {
 	if len(titleKey) < TICKET_ENCRYPTED_KEY_SIZE {
 		return fmt.Errorf("title key must be at least %d bytes, got %d", TICKET_ENCRYPTED_KEY_SIZE, len(titleKey))
 	}
@@ -64,7 +64,11 @@ func GenerateTicket(path string, titleID uint64, titleKey []byte, titleVersion u
 	if err != nil {
 		return err
 	}
-	defer ticketFile.Close()
+	defer func() {
+		if closeErr := ticketFile.Close(); err == nil {
+			err = closeErr
+		}
+	}()
 
 	ticketData, err := newTicketData()
 	if err != nil {

@@ -6,6 +6,8 @@ name: Linux
 # other push stops at the gates below without building anything.
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -14,7 +16,7 @@ permissions:
 # A newer push to the same branch supersedes a build still running for it.
 # Tag pushes are never cancelled: a release must never be left half-published.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ startsWith(github.event.head_commit.message, 'BUILD_NOW') }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
@@ -81,7 +83,7 @@ jobs:
         continue-on-error: true
         with:
           path: .gocache/build
-          key: gobuild-linux-${{ matrix.arch }}-${{ hashFiles('Dockerfile.linux', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}
+          key: gobuild-linux-${{ matrix.arch }}-${{ hashFiles('Dockerfile.linux', 'go.sum', 'cmd/WiiUDownloader/go.sum') }}-${{ steps.cache-week.outputs.week }}
       - name: Restore title DB cache
         id: titledb-restore
         uses: actions/cache/restore@v5
@@ -224,7 +226,8 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           allowUpdates: True
-          makeLatest: True
+          makeLatest: ${{ !contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           omitBody: True
           omitBodyDuringUpdate: True
           omitNameDuringUpdate: True

@@ -20,6 +20,8 @@ name: Nix
 # the workflow token do not trigger workflows anyway, so it cannot loop.
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -27,7 +29,7 @@ permissions:
 # A newer push to the same branch supersedes a check still running for it.
 # Tag pushes are never cancelled: a release must never be left half-published.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ startsWith(github.event.head_commit.message, 'BUILD_NOW') }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:

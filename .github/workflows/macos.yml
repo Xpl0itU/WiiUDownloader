@@ -6,6 +6,8 @@ name: macOS
 # other push stops at the gates below without building anything.
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -13,7 +15,7 @@ permissions:
 # A newer push to the same branch supersedes a build still running for it.
 # Tag pushes are never cancelled: a release must never be left half-published.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ startsWith(github.event.head_commit.message, 'BUILD_NOW') }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
@@ -161,8 +163,11 @@ jobs:
             echo "}" >> db.go
           fi
           cd cmd/WiiUDownloader && go build -o ../main .
+      - name: Package
+        run: |
+          python3 data/create_bundle.py
       - name: Test run
-        # Launch the built app the way a user would: the app's own
+        # Launch the packaged app the way a user would: the app's own
         # smoke mode runs GTK init and builds the main window, then
         # exits non-zero if anything in that path fails. No UI
         # interaction is needed; reaching "main window builds" with a
@@ -179,6 +184,9 @@ jobs:
         # init, and the full GUI smoke is covered by the ARM leg from
         # the same source. If the Intel image gains a session, the
         # smoke runs there again automatically.
+        # Runs after Package on purpose: the smoke must exercise the
+        # shipped .app (whose load commands create_bundle rewrote),
+        # not the raw build, which is a different binary.
         working-directory: cmd/WiiUDownloader
         run: |
           SMOKE_HOME="$RUNNER_TEMP/smoke-home"
@@ -186,9 +194,9 @@ jobs:
           LOG="$RUNNER_TEMP/smoke.log"
           CONSOLE_UID="$(stat -f %u /dev/console 2>/dev/null || id -u)"
           MODE=""
-          if launchctl asuser "$CONSOLE_UID" env HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ../main >"$LOG" 2>&1; then
+          if launchctl asuser "$CONSOLE_UID" env HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ../../out/WiiUDownloader.app/Contents/MacOS/WiiUDownloader >"$LOG" 2>&1; then
             MODE=smoke
-          elif HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ../main >>"$LOG" 2>&1; then
+          elif HOME="$SMOKE_HOME" WIIU_UI_SMOKE=1 perl -e 'alarm 120; exec @ARGV' ../../out/WiiUDownloader.app/Contents/MacOS/WiiUDownloader >>"$LOG" 2>&1; then
             MODE=smoke
           elif grep -q 'Failed to open display' "$LOG"; then
             MODE=exec
@@ -202,7 +210,7 @@ jobs:
               echo "::notice::no GUI session on this runner, running the execution check instead; the GUI smoke is covered by the other macOS leg"
               EXEC_HOME="$RUNNER_TEMP/exec-home"
               mkdir -p "$EXEC_HOME"
-              HOME="$EXEC_HOME" ../main --import-db ../../db.go
+              HOME="$EXEC_HOME" ../../out/WiiUDownloader.app/Contents/MacOS/WiiUDownloader --import-db ../../db.go
               find "$EXEC_HOME" -type f | grep -q .
               ;;
             *)
@@ -210,9 +218,6 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Package
-        run: |
-          python3 data/create_bundle.py
       - name: Upload Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -270,7 +275,8 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           allowUpdates: True
-          makeLatest: True
+          makeLatest: ${{ !contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           omitBody: True
           omitBodyDuringUpdate: True
           omitNameDuringUpdate: True

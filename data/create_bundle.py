@@ -126,10 +126,14 @@ if os.path.exists(icon_src):
         )
         print("Icon created and installed.")
     else:
+        # Info.plist names this exact file as CFBundleIconFile; shipping
+        # without it gives every install a generic icon. Fail instead.
         print("Error: Failed to create icns file.")
+        sys.exit(1)
     shutil.rmtree(iconset)
 else:
-    print(f"Warning: {icon_src} not found")
+    print(f"Error: {icon_src} not found")
+    sys.exit(1)
 
 # 1. Recursive Bundle (Manual)
 processed = set()
@@ -267,20 +271,37 @@ os.makedirs(dest_share, exist_ok=True)
 dereference_items = ["icons/Adwaita", "icons/hicolor", "themes/Adwaita", "mime"]
 no_dereference_items = ["glib-2.0/schemas"]
 
+missing_resources = []
 for item in dereference_items + no_dereference_items:
     src = os.path.join(share_src, item)
-    if os.path.exists(src):
-        src = os.path.realpath(src)
-        dst = os.path.join(dest_share, item)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        print(f"Copying resource: {item}")
-        if os.path.isdir(src):
-            if os.path.exists(dst):
-                shutil.rmtree(dst)
-            deref = "--dereference" if item in dereference_items else ""
-            run(f'tar {deref} -C "{os.path.dirname(src)}" -cf - "{os.path.basename(src)}" | tar -C "{os.path.dirname(dst)}" -xf -')
-        else:
-            shutil.copy2(src, dst)
+    if not os.path.exists(src):
+        # These are core runtime resources (icons, schemas, mime data).
+        # Skipping a missing one silently shipped bundles with no icons
+        # or no schemas behind a green job.
+        print(f"Error: required resource not found in the deps prefix: {src}")
+        missing_resources.append(item)
+        continue
+    src = os.path.realpath(src)
+    dst = os.path.join(dest_share, item)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    print(f"Copying resource: {item}")
+    if os.path.isdir(src):
+        if os.path.exists(dst):
+            shutil.rmtree(dst)
+        deref = "--dereference" if item in dereference_items else ""
+        # pipefail: without it the pipeline reports the second tar's
+        # status, so a failed first tar (unreadable source) still
+        # "succeeded" and the bundle shipped without the resource.
+        result = run(f'set -o pipefail; tar {deref} -C "{os.path.dirname(src)}" -cf - "{os.path.basename(src)}" | tar -C "{os.path.dirname(dst)}" -xf -')
+        if result.returncode != 0:
+            print(f"Error: failed to copy resource: {item}")
+            sys.exit(1)
+    else:
+        shutil.copy2(src, dst)
+
+if missing_resources:
+    print(f"Error: bundle is missing required resources: {', '.join(missing_resources)}")
+    sys.exit(1)
 
 # Fix icon theme
 for icon_dir in glob.glob(os.path.join(dest_share, "icons", "*")):
@@ -298,8 +319,11 @@ for icon_dir in glob.glob(os.path.join(dest_share, "icons", "*")):
             os.remove(cache_file)
         update_cache = os.path.join(brew_prefix, "bin", "gtk-update-icon-cache")
         if os.path.exists(update_cache):
-            run(f'"{update_cache}" -f "{icon_dir}"')
-            print(f"Regenerated icon cache: {os.path.basename(icon_dir)}")
+            cache_result = run(f'"{update_cache}" -f "{icon_dir}"')
+            if cache_result.returncode != 0:
+                print(f"Warning: gtk-update-icon-cache failed for {icon_dir}; icons may load slowly")
+            else:
+                print(f"Regenerated icon cache: {os.path.basename(icon_dir)}")
 
 print("=== Bundle Complete ===")
 

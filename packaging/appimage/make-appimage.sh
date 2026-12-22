@@ -22,6 +22,9 @@ export UPINFO="gh-releases-zsync|Xpl0itU|WiiUDownloader|latest|WiiUDownloader-Li
 # Sets WM_CLASS so the launcher picks up the bundled icon.
 export GTK_CLASS_FIX=1
 
+# Load host GPU drivers at runtime instead of bundling Mesa.
+export USE_HOST_DRIVERS=1
+
 quick-sharun /usr/bin/wiiudownloader
 
 # quick-sharun writes a SquashFS metadata sidecar by default, so SquashFS-only

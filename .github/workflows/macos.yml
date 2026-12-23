@@ -184,7 +184,8 @@ jobs:
           set -euo pipefail
           GTK_LIB=$(find out/WiiUDownloader.app -name 'libgtk-4*.dylib' | head -1)
           [ -n "$GTK_LIB" ] || { echo "::error::libgtk not found in bundle"; exit 1; }
-          strings "$GTK_LIB" | grep -q 'GdkMacosDisplay' || { echo "::error::bundled GTK has no macOS backend"; exit 1; }
+          strings "$GTK_LIB" > "$RUNNER_TEMP/gtk-strings.txt"
+          grep -q 'GdkMacosDisplay' "$RUNNER_TEMP/gtk-strings.txt" || { echo "::error::bundled GTK has no macOS backend"; exit 1; }
       - name: Test run
         # Launch the packaged app the way a user would: the app's own
         # smoke mode runs GTK init and builds the main window, then

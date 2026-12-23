@@ -25,8 +25,10 @@ import (
 )
 
 type uiSmoke struct {
-	pass int
-	fail int
+	pass      int
+	fail      int
+	diagDone  bool
+	widthDone bool
 }
 
 func (s *uiSmoke) check(ok bool, format string, args ...interface{}) {
@@ -535,14 +537,48 @@ func uiSmokeCheckLayout(s *uiSmoke, mw *MainWindow, size string) {
 	}
 }
 
+// uiSmokeFontDiag logs, once per run, the font the layout actually
+// resolved. Layout minimums are font-metric driven: when one platform's
+// stack measures wider than another's, this line says whether the font
+// moved or the layout did.
+func uiSmokeFontDiag(s *uiSmoke, mw *MainWindow) {
+	if s.diagDone {
+		return
+	}
+	s.diagDone = true
+	fd := gtk.BaseWidget(mw.toolbarView).PangoContext().FontDescription()
+	fontName := ""
+	if st := gtk.SettingsGetDefault(); st != nil {
+		fontName = fmt.Sprint(st.ObjectProperty("gtk-font-name"))
+	}
+	fmt.Printf("  [font] gtk-font-name=%q layout font=%q %dpt\n",
+		fontName, fd.Family(), fd.Size()/1024)
+}
+
+// uiSmokeWidthBreakdown logs the measured minimum width of a widget and
+// its children, two levels deep, so a failed fits check names the
+// contributor instead of just the total.
+func uiSmokeWidthBreakdown(w *gtk.Widget, depth int, indent string) {
+	min, _, _, _ := w.Measure(gtk.OrientationHorizontal, -1)
+	fmt.Printf("  [width] %s%s min=%d\n", indent, w.CSSName(), min)
+	if depth <= 0 {
+		return
+	}
+	for c := w.FirstChild(); c != nil; c = c.NextSibling() {
+		uiSmokeWidthBreakdown(gtk.BaseWidget(c), depth-1, indent+"  ")
+	}
+}
+
 // uiSmokeCheckContentFits asserts AdwToolbarView's content minimum still fits
 // inside the window. Every "exceeds AdwWindow" line in the log comes from this
 // one condition, so keeping it false is what actually stops the resize spam.
 func uiSmokeCheckContentFits(s *uiSmoke, mw *MainWindow, size string) {
+	uiSmokeFontDiag(s, mw)
 	view := gtk.BaseWidget(mw.toolbarView)
 	minW, _, _, _ := view.Measure(gtk.OrientationHorizontal, -1)
 	_, minH, _, _ := view.Measure(gtk.OrientationVertical, -1)
-	s.check(minW <= mw.window.Width() && minH <= mw.window.Height(),
+	fitsWindow := minW <= mw.window.Width() && minH <= mw.window.Height()
+	s.check(fitsWindow,
 		"%s: content minimum %dx%d fits inside the window (no resize spam)", size, minW, minH)
 
 	// What has to fit is the minimum of the layout actually in force: the compact
@@ -552,8 +588,14 @@ func uiSmokeCheckContentFits(s *uiSmoke, mw *MainWindow, size string) {
 	if mw.window.Width() <= COMPACT_WINDOW_BREAKPOINT {
 		limit = MIN_WINDOW_WIDTH
 	}
-	s.check(minW <= limit,
+	fitsLimit := minW <= limit
+	s.check(fitsLimit,
 		"%s: the layout minimum %d fits the %d px it is allowed", size, minW, limit)
+
+	if (!fitsWindow || !fitsLimit) && !s.widthDone {
+		s.widthDone = true
+		uiSmokeWidthBreakdown(view, 2, "")
+	}
 }
 
 // uiSmokeTitlePrefixes checks every open window is titled "WiiUDownloader - ...".

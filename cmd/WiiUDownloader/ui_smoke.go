@@ -589,9 +589,9 @@ func uiSmokeCheckContentFits(s *uiSmoke, mw *MainWindow, size string) {
 	s.check(fitsLimit,
 		"%s: the layout minimum %d fits the %d px it is allowed", size, minW, limit)
 
-	if (!fitsWindow || !fitsLimit) && !s.widthDone {
+	if !s.widthDone {
 		s.widthDone = true
-		uiSmokeWidthBreakdown(view, 2, "")
+		uiSmokeWidthBreakdown(view, 3, "")
 	}
 }
 

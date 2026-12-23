@@ -547,12 +547,7 @@ func uiSmokeFontDiag(s *uiSmoke, mw *MainWindow) {
 	}
 	s.diagDone = true
 	fd := gtk.BaseWidget(mw.toolbarView).PangoContext().FontDescription()
-	fontName := ""
-	if st := gtk.SettingsGetDefault(); st != nil {
-		fontName = fmt.Sprint(st.ObjectProperty("gtk-font-name"))
-	}
-	fmt.Printf("  [font] gtk-font-name=%q layout font=%q %dpt\n",
-		fontName, fd.Family(), fd.Size()/1024)
+	fmt.Printf("  [font] layout font=%q %dpt\n", fd.Family(), fd.Size()/1024)
 }
 
 // uiSmokeWidthBreakdown logs the measured minimum width of a widget and
@@ -564,8 +559,10 @@ func uiSmokeWidthBreakdown(w *gtk.Widget, depth int, indent string) {
 	if depth <= 0 {
 		return
 	}
-	for c := w.FirstChild(); c != nil; c = c.NextSibling() {
-		uiSmokeWidthBreakdown(gtk.BaseWidget(c), depth-1, indent+"  ")
+	for c := w.FirstChild(); c != nil; {
+		bw := gtk.BaseWidget(c)
+		uiSmokeWidthBreakdown(bw, depth-1, indent+"  ")
+		c = bw.NextSibling()
 	}
 }
 

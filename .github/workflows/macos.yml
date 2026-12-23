@@ -77,7 +77,15 @@ jobs:
           echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
       - name: Install MacPorts packages
         if: matrix.deps == 'macports'
-        run: sudo /opt/local/bin/port -N install gtk4 libadwaita librsvg gobject-introspection adwaita-icon-theme shared-mime-info dylibbundler curl pkgconfig
+        # gtk4 must be +quartz: MacPorts defaults gtk4 to +x11, which
+        # builds GTK with the macOS backend disabled, so the app dies
+        # at launch with "Failed to open display" on any Mac without
+        # an X server (issue #218). cairo and pango need +quartz too;
+        # gtk4's variant refuses to activate against their x11 builds.
+        run: |
+          set -euo pipefail
+          sudo /opt/local/bin/port -N install gtk4 +quartz cairo +quartz pango +quartz libadwaita librsvg gobject-introspection adwaita-icon-theme shared-mime-info dylibbundler curl pkgconfig
+          /opt/local/bin/port -q installed gtk4 | grep -q '+quartz' || { echo "::error::gtk4 installed without +quartz"; exit 1; }
       - name: Expose X11 protos to pkg-config
         if: matrix.deps == 'brew'
         # Homebrew's cairo/pango .pc files require the X11 protocol
@@ -166,6 +174,17 @@ jobs:
       - name: Package
         run: |
           python3 data/create_bundle.py
+      - name: Verify macOS backend in bundle
+        if: matrix.deps == 'macports'
+        # The Intel runner has no GUI session, so the Test run step
+        # below cannot catch a GTK built without the macOS backend
+        # (issue #218 shipped exactly that). Check the shipped
+        # library for the backend class instead.
+        run: |
+          set -euo pipefail
+          GTK_LIB=$(find out/WiiUDownloader.app -name 'libgtk-4*.dylib' | head -1)
+          [ -n "$GTK_LIB" ] || { echo "::error::libgtk not found in bundle"; exit 1; }
+          strings "$GTK_LIB" | grep -q 'GdkMacosDisplay' || { echo "::error::bundled GTK has no macOS backend"; exit 1; }
       - name: Test run
         # Launch the packaged app the way a user would: the app's own
         # smoke mode runs GTK init and builds the main window, then

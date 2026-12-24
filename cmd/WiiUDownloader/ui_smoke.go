@@ -42,6 +42,13 @@ func (s *uiSmoke) check(ok bool, format string, args ...interface{}) {
 	fmt.Printf("  [%s] %s\n", label, fmt.Sprintf(format, args...))
 }
 
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
 func uiSmokeSettle() {
 	for i := 0; i < 6; i++ {
 		uiSmokePump()
@@ -1012,14 +1019,28 @@ func runUISmoke() int {
 	s.check(mw.donationBar.Visible(), "donation bar shows")
 
 	// --- the same invariants must hold at every window size ---
+	skippedSizes := 0
 	for _, size := range []struct{ w, h int }{{1024, 600}, {1600, 900}, {1280, 720}, {COMPACT_WINDOW_BREAKPOINT, 600}, {COMPACT_WINDOW_BREAKPOINT + 1, 600}, {900, 500}, {880, 600}, {MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT}, {MIN_WINDOW_WIDTH, 700}} {
 		mw.window.SetDefaultSize(size.w, size.h)
 		uiSmokeSettle()
 		actualW, actualH := mw.window.Width(), mw.window.Height()
 		label := fmt.Sprintf("%dx%d (got %dx%d)", size.w, size.h, actualW, actualH)
 		s.check(actualW > 0 && actualH > 0, "%s: window has a real allocation", label)
+		if abs(actualW-size.w) > 4 || abs(actualH-size.h) > 4 {
+			// The window manager refused the requested size (the macOS
+			// ARM CI session pins the window to the display size), so the
+			// layout checks would run against the wrong size while the
+			// label claims otherwise. Report them as skipped instead of
+			// letting them pass vacuously.
+			skippedSizes++
+			fmt.Printf("[skip] %s: window did not reach the requested size, layout checks skipped\n", label)
+			continue
+		}
 		uiSmokeCheckLayout(s, mw, label)
 		uiSmokeCheckContentFits(s, mw, label)
+	}
+	if skippedSizes > 0 {
+		fmt.Printf("[skip] %d of 9 window sizes were not reachable on this machine; their layout checks did not run\n", skippedSizes)
 	}
 	mw.window.SetDefaultSize(MAIN_WINDOW_WIDTH, MAIN_WINDOW_HEIGHT)
 	uiSmokeSettle()

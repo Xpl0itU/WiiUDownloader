@@ -48,7 +48,7 @@ type watchdogReader struct {
 	// transfer that is going anywhere.
 	windowStart time.Time
 	windowBytes int64
-	dripped     bool // latched once a window closes below the floor
+	dripped     bool // recomputed at each window close: true while the last full window came in below the floor; a window back above the floor clears it and the stall timer resumes
 }
 
 func (r *watchdogReader) Read(p []byte) (int, error) {

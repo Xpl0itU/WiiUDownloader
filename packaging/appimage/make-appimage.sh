@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 
 ARCH=$(uname -m)
-VERSION="${VERSION:-3.4}"
+VERSION="${VERSION:-3.5}"
 export ARCH VERSION
 
 export OUTPATH=./dist

@@ -37,7 +37,7 @@ const (
 
 const (
 	APP_NAME            = "WiiUDownloader"
-	APP_VERSION         = "3.4"
+	APP_VERSION         = "3.5"
 	WINDOW_TITLE_PREFIX = APP_NAME + " - "
 	// Must match the Flatpak app id: a sandbox only lets the app own its own name.
 	APP_ID = "io.github.xpl0itu.wiiudownloader"

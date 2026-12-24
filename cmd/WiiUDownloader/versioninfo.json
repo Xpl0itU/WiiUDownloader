@@ -2,13 +2,13 @@
     "FixedFileInfo": {
         "FileVersion": {
             "Major": 3,
-            "Minor": 4,
+            "Minor": 5,
             "Patch": 0,
             "Build": 0
         },
         "ProductVersion": {
             "Major": 3,
-            "Minor": 4,
+            "Minor": 5,
             "Patch": 0,
             "Build": 0
         },
@@ -21,12 +21,12 @@
     "StringFileInfo": {
         "CompanyName": "Xpl0itU",
         "FileDescription": "WiiUDownloader",
-        "FileVersion": "3.4.0",
+        "FileVersion": "3.5.0",
         "InternalName": "WiiUDownloader",
         "LegalCopyright": "Copyright 2022-2026 Xpl0itU",
         "OriginalFilename": "WiiUDownloader.exe",
         "ProductName": "WiiUDownloader",
-        "ProductVersion": "3.4.0"
+        "ProductVersion": "3.5.0"
     },
     "IconPath": "WiiUDownloader.ico",
     "VarFileInfo": {

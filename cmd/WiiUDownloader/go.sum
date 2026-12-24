@@ -1,7 +1,7 @@
 github.com/diamondburned/gotk4-adwaita/pkg v0.0.0-20261031204147-41c057c79b39 h1:HHjqiQdenUolB652OV8akZYxMKIaADJijVs7Zt3q/dA=
 github.com/diamondburned/gotk4-adwaita/pkg v0.0.0-20261031204147-41c057c79b39/go.mod h1:Nl+CqqQj2EoLnieVZQyUtbRs1jLpbIB7qY/pCZBFiEw=
-github.com/diamondburned/gotk4/pkg v0.4.2-0.20261031093702-169e0f82bca8 h1:PAjHfU8YbA6xP24O86RG5lAiZ3F8lStkQddWn7glBgU=
-github.com/diamondburned/gotk4/pkg v0.4.2-0.20261031093702-169e0f82bca8/go.mod h1:BAEEDXtj5srQ1S2++5HX2K1s9c6CtuWSa60dAywrkRM=
+github.com/diamondburned/gotk4/pkg v0.4.2-0.20261125232918-9eed049e9141 h1:cIppJRppsM8WlXaZDqZwh5ZXnnVL4VN9jBtb3FQU3U0=
+github.com/diamondburned/gotk4/pkg v0.4.2-0.20261125232918-9eed049e9141/go.mod h1:BAEEDXtj5srQ1S2++5HX2K1s9c6CtuWSa60dAywrkRM=
 github.com/lithammer/fuzzysearch v1.1.10 h1:wgK+WEzQR3jNaa907zGKy1cajmQT9C8oI+Aa99CpS5Q=
 github.com/lithammer/fuzzysearch v1.1.10/go.mod h1:MHMctQWO6y10dCdI3lRZn2bgpj3IsJIqNaNhhAsLEOM=
 golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=

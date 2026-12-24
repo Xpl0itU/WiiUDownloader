@@ -75,6 +75,34 @@ jobs:
           done
           [ "$ok" = 1 ] || { echo "::error::port selfupdate failed after 3 attempts"; exit 1; }
           echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
+      # The +quartz package chain partly compiles from source and takes
+      # ~30 minutes. Cache the whole /opt/local prefix as a tarball and
+      # restore it over the fresh base install: the tarball round-trips
+      # through sudo because the prefix is root-owned and actions/cache
+      # extracts as the runner user. The key carries the week, so the
+      # tree is rebuilt from scratch weekly and never drifts far behind
+      # upstream; restore-keys fall back to last week's tree, which the
+      # install step then tops up incrementally.
+      - name: MacPorts cache week
+        if: matrix.deps == 'macports'
+        id: macports-week
+        run: echo "week=$(date -u +%Y%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore MacPorts prefix cache
+        if: matrix.deps == 'macports'
+        id: macports-cache
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/macports-prefix.tar.zst
+          key: macports-v1-${{ steps.macports-week.outputs.week }}
+          restore-keys: macports-v1-
+      - name: Extract MacPorts prefix cache
+        if: matrix.deps == 'macports' && steps.macports-cache.outputs.cache-hit != ''
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo tar --zstd -C / -xf "$RUNNER_TEMP/macports-prefix.tar.zst"
+          echo "Restored MacPorts prefix from cache"
       - name: Install MacPorts packages
         if: matrix.deps == 'macports'
         # gtk4 must be +quartz: MacPorts defaults gtk4 to +x11, which
@@ -82,10 +110,25 @@ jobs:
         # at launch with "Failed to open display" on any Mac without
         # an X server (issue #218). cairo and pango need +quartz too;
         # gtk4's variant refuses to activate against their x11 builds.
+        # On a cache hit the install is a fast no-op verification pass.
         run: |
           set -euo pipefail
           sudo /opt/local/bin/port -N install gtk4 +quartz cairo +quartz pango +quartz libadwaita librsvg gobject-introspection adwaita-icon-theme shared-mime-info dylibbundler curl pkgconfig
           /opt/local/bin/port -q installed gtk4 | grep -q '+quartz' || { echo "::error::gtk4 installed without +quartz"; exit 1; }
+      - name: Save MacPorts prefix cache
+        if: matrix.deps == 'macports' && steps.macports-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo tar --zstd -C / -cf "$RUNNER_TEMP/macports-prefix.tar.zst" opt/local
+          sudo chown "$(whoami)" "$RUNNER_TEMP/macports-prefix.tar.zst"
+      - name: Store MacPorts prefix cache
+        if: matrix.deps == 'macports' && steps.macports-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/macports-prefix.tar.zst
+          key: macports-v1-${{ steps.macports-week.outputs.week }}
       - name: Expose X11 protos to pkg-config
         if: matrix.deps == 'brew'
         # Homebrew's cairo/pango .pc files require the X11 protocol

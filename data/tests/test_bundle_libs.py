@@ -19,7 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import bundle_paths
-from bundle_libs import bundle_lib, get_deps, load_commands, verify_bundle
+from bundle_libs import OtoolError, bundle_lib, get_deps, load_commands, verify_bundle
 
 
 def homebrew_libwebp():
@@ -173,6 +173,35 @@ class UniversalBinaryParsingTest(unittest.TestCase):
                     with contextlib.redirect_stderr(io.StringIO()):
                         with self.assertRaises(SystemExit):
                             verify_bundle(main_exe, macos)
+
+
+def failing_otool():
+    return mock.patch.object(
+        bundle_paths.subprocess, "run",
+        return_value=mock.Mock(returncode=1, stdout="", stderr="otool: can't open file"),
+    )
+
+
+class OtoolFailureTest(unittest.TestCase):
+    """An unparseable binary must not read as dependency-free."""
+
+    def test_load_commands_raises_on_otool_failure(self):
+        with failing_otool():
+            with self.assertRaises(OtoolError):
+                load_commands(os.path.abspath(__file__))
+
+    def test_load_commands_still_empty_for_missing_path(self):
+        self.assertEqual(load_commands("/nonexistent/libnope.dylib"), [])
+
+    def test_verify_bundle_fails_on_otool_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            main_exe = os.path.join(root, "WiiUDownloader")
+            open(main_exe, "w").close()
+            with failing_otool():
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as caught:
+                        verify_bundle(main_exe, root)
+            self.assertEqual(caught.exception.code, 1)
 
 
 if __name__ == "__main__":

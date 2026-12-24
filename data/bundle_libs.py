@@ -16,12 +16,21 @@ from typing import List, Set
 HOMEBREW_PREFIXES = ("/opt/homebrew", "/usr/local", "/opt/local")
 
 
+class OtoolError(RuntimeError):
+    """otool could not read a binary that exists on disk."""
+
+
 def load_commands(path: str) -> List[str]:
     """Every dependency path in path's load commands.
 
     otool prints one header block per architecture for a universal binary —
     "<path> (architecture arm64):" — so depend only on lines carrying the
     version annotation rather than matching any parenthesised line.
+
+    A missing path yields no dependencies (callers probe optional paths),
+    but an otool failure on a file that exists raises OtoolError: treating
+    an unparseable binary as dependency-free would let a corrupt dylib
+    sail through collection and verification alike.
     """
     if not os.path.exists(path):
         print(f"Warning: path does not exist: {path}")
@@ -30,8 +39,7 @@ def load_commands(path: str) -> List[str]:
         f'otool -L "{path}"', shell=True, capture_output=True, text=True
     )
     if res.returncode != 0:
-        print(f"Warning: otool failed for {path}")
-        return []
+        raise OtoolError(f"otool failed for {path}: {res.stderr.strip()}")
     deps: List[str] = []
     for line in res.stdout.split("\n"):
         line = line.strip()
@@ -82,6 +90,21 @@ def bundle_lib(src_path: str, dest_dir: str, processed: Set[str], search_paths: 
         bundle_lib(dep, dest_dir, processed, search_paths)
 
 
+def _collect_missing(binaries: List[str], bundled: Set[str], missing: List[str]) -> None:
+    for binary in binaries:
+        for dep in load_commands(binary):
+            if dep.startswith(("/usr/lib/", "/System/")):
+                continue
+            if dep.startswith(("/opt/homebrew", "/opt/local", "/usr/local")):
+                # Still an absolute build-machine path: dyld would load it
+                # from there, not from the bundle, even if the basename is
+                # bundled. The rewrite step failed to relativize this dep.
+                missing.append(f"{os.path.basename(binary)} -> {dep} (absolute prefix not rewritten)")
+                continue
+            if os.path.basename(dep) not in bundled:
+                missing.append(f"{os.path.basename(binary)} -> {dep}")
+
+
 def verify_bundle(main_exe: str, macos_path: str) -> None:
     """Fail the build if anything in the bundle loads a dylib the bundle lacks.
 
@@ -98,18 +121,11 @@ def verify_bundle(main_exe: str, macos_path: str) -> None:
                 binaries.append(os.path.join(root, f))
 
     missing = []
-    for binary in binaries:
-        for dep in load_commands(binary):
-            if dep.startswith(("/usr/lib/", "/System/")):
-                continue
-            if dep.startswith(("/opt/homebrew", "/opt/local", "/usr/local")):
-                # Still an absolute build-machine path: dyld would load it
-                # from there, not from the bundle, even if the basename is
-                # bundled. The rewrite step failed to relativize this dep.
-                missing.append(f"{os.path.basename(binary)} -> {dep} (absolute prefix not rewritten)")
-                continue
-            if os.path.basename(dep) not in bundled:
-                missing.append(f"{os.path.basename(binary)} -> {dep}")
+    try:
+        _collect_missing(binaries, bundled, missing)
+    except OtoolError as e:
+        print(f"=== Bundle verification FAILED: {e} ===", file=sys.stderr)
+        sys.exit(1)
 
     if missing:
         print("=== Bundle verification FAILED: dylibs missing from the bundle ===", file=sys.stderr)

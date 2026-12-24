@@ -176,6 +176,7 @@ def merge_apps(intel_app, arm_app, output_app):
 
     # Ad-hoc code signing (lipo strips signatures, macOS SIP requires signed dlopen'd code)
     print("Signing universal app...")
+    sign_failures = []
     for root, dirs, files in os.walk(out_macos):
         for f in sorted(files):
             if f.endswith(".so") or f.endswith(".dylib"):
@@ -183,17 +184,21 @@ def merge_apps(intel_app, arm_app, output_app):
                 res = subprocess.run(["codesign", "--sign", "-", "--force", "--timestamp=none", p],
                                      capture_output=True, text=True)
                 if res.returncode != 0:
-                    print(f"Warning: codesign failed for {p}: {res.stderr}")
+                    sign_failures.append(f"{p}: {res.stderr.strip()}")
     res = subprocess.run(["codesign", "--sign", "-", "--force", "--timestamp=none", out_exe],
                          capture_output=True, text=True)
     if res.returncode != 0:
-        print(f"Warning: codesign failed for main exe: {res.stderr}")
+        sign_failures.append(f"main exe: {res.stderr.strip()}")
     res = subprocess.run(["codesign", "--sign", "-", "--force", "--deep", "--timestamp=none", output_app],
                          capture_output=True, text=True)
     if res.returncode != 0:
-        print(f"Warning: codesign failed for bundle: {res.stderr}")
-    else:
-        print("Code signing complete")
+        sign_failures.append(f"bundle: {res.stderr.strip()}")
+    if sign_failures:
+        print("=== Code signing FAILED ===", file=sys.stderr)
+        for failure in sign_failures:
+            print(f"  could not sign: {failure}", file=sys.stderr)
+        sys.exit(1)
+    print("Code signing complete")
 
     print(f"Universal app created at {output_app}")
 

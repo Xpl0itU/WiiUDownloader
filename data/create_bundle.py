@@ -336,14 +336,25 @@ print("=== Bundle Complete ===")
 
 # 6. Ad-hoc code signing (macOS SIP requires all dlopen'd code to be signed)
 print("=== Code Signing ===")
-# Sign libraries and loaders first (inside-out ordering)
+# Sign libraries and loaders first (inside-out ordering). A failed sign
+# must fail the build: an unsigned or half-signed bundle only dies at
+# launch on the user's machine.
+sign_failures = []
 for root, dirs, files in os.walk(macos_path):
     for f in sorted(files):
         if f.endswith(".so") or f.endswith(".dylib"):
             p = os.path.join(root, f)
-            run(f'codesign --sign - --force --timestamp=none "{p}"')
+            if run(f'codesign --sign - --force --timestamp=none "{p}"').returncode != 0:
+                sign_failures.append(p)
 # Sign the main executable
-run(f'codesign --sign - --force --timestamp=none "{main_exe}"')
+if run(f'codesign --sign - --force --timestamp=none "{main_exe}"').returncode != 0:
+    sign_failures.append(main_exe)
 # Sign the entire bundle (catches any remaining unsigned code)
-run(f'codesign --sign - --force --deep --timestamp=none "{app_bundle_path}"')
+if run(f'codesign --sign - --force --deep --timestamp=none "{app_bundle_path}"').returncode != 0:
+    sign_failures.append(app_bundle_path)
+if sign_failures:
+    print("=== Code signing FAILED ===", file=sys.stderr)
+    for p in sign_failures:
+        print(f"  could not sign: {p}", file=sys.stderr)
+    sys.exit(1)
 print("Code signing complete")

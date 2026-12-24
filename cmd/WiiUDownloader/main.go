@@ -331,6 +331,11 @@ func rewriteLoadersCachePaths(cacheOrig, runtimeLoaderDir string) (string, error
 	if err != nil {
 		return "", err
 	}
+	// The cache dir may not exist yet on a first run (a fresh profile has
+	// no ~/Library/Caches); CreateTemp does not create it.
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return "", err
+	}
 	cachePath := filepath.Join(cacheDir, "wiiu-loaders.cache")
 	// Write to a temp file then atomically rename so a second concurrent
 	// launch of the app can't leave readers with a torn cache.
@@ -364,6 +369,10 @@ func rewriteLoadersCachePaths(cacheOrig, runtimeLoaderDir string) (string, error
 
 func regenerateLoadersCache(loaderDir string) {
 	cacheDir, _ := os.UserCacheDir()
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		log.Printf("Failed to write regenerated cache: %v", err)
+		return
+	}
 	cachePath := filepath.Join(cacheDir, "wiiu-loaders.cache")
 	loaders, _ := filepath.Glob(filepath.Join(loaderDir, "*.so"))
 	cacheData := buildLoadersCache(loaders)

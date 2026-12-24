@@ -7,10 +7,27 @@
   <summary>Download Wii U games, updates, DLC, and demos</summary>
   <description>
     <p>
-      WiiUDownloader downloads Wii U games, updates, DLC, and demos directly
-      from Nintendo's CDN. No title keys needed. Automatic decryption produces
-      playable files for your console or the Cemu emulator. Alternative to Wii U USB Helper.
+      WiiUDownloader downloads Wii U games, updates, DLC, demos, and Virtual Console
+      titles directly from Nintendo's servers. No title keys needed, no key sites to
+      hunt down. Pick your titles, press download, and get files that are ready for
+      your console or the Cemu emulator.
     </p>
+    <p>
+      The modern replacement for Wii U USB Helper: maintained, open source, and built
+      for Linux, Windows, and macOS.
+    </p>
+    <p>What it does:</p>
+    <ul>
+      <li>Browse the full Wii U library of 3,700+ titles, including Virtual Console games for NES, SNES, Nintendo 64, Game Boy Advance, Nintendo DS, and more</li>
+      <li>Search by name or Title ID, filter by region (Europe, USA, Japan), platform, and content type</li>
+      <li>Queue multiple titles and download them in one batch, with live progress, speed, and time remaining</li>
+      <li>Automatic decryption during or after download, ready to install on a console or load in Cemu</li>
+      <li>Resume interrupted downloads instead of starting over</li>
+      <li>Pick a specific version of a title, or download only the files you need</li>
+      <li>Re-decrypt titles you downloaded before, without downloading them again</li>
+      <li>Optional cleanup of the encrypted files after decryption to save disk space</li>
+      <li>A short setup assistant on first run, light and dark modes, and a settings window that keeps things simple</li>
+    </ul>
   </description>
   <developer_name>Xpl0itU</developer_name>
   <launchable type="desktop-id">io.github.xpl0itu.wiiudownloader.desktop</launchable>

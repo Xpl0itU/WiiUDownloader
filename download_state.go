@@ -63,7 +63,26 @@ type resumeStateWriter struct {
 	segmentSize int64
 	pending     []byte
 	pendingAt   int64
+	appends     int
 }
+
+// downloadStateDelta is a journal line recording one incremental change
+// instead of a full snapshot: the segment that just completed, or the
+// current partial segment. A snapshot line grows with the segment count,
+// so appending one per completed segment made the journal quadratic in
+// the number of segments; a delta line is constant-size. A delta with a
+// Segment appends it and clears the partial segment; a delta with only a
+// Partial replaces the partial segment.
+type downloadStateDelta struct {
+	Delta   bool             `json:"delta"`
+	Segment *downloadSegment `json:"segment,omitempty"`
+	Partial *downloadSegment `json:"partial,omitempty"`
+}
+
+// journalCompactionInterval bounds the journal: after this many delta
+// appends the writer rewrites the journal as one full snapshot, so the
+// file stays within a small multiple of the snapshot size.
+const journalCompactionInterval = 256
 
 func partPathFor(dstPath string) string {
 	return dstPath + downloadPartExtension
@@ -109,6 +128,40 @@ func loadDownloadStateJournal(data []byte) (downloadState, bool, error) {
 	for _, line := range lines {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
+			continue
+		}
+		var probe struct {
+			Delta bool `json:"delta"`
+		}
+		if err := json.Unmarshal(line, &probe); err != nil {
+			if found {
+				dirty = true
+				break
+			}
+			return downloadState{}, false, fmt.Errorf("%w: %v", errInvalidDownloadState, err)
+		}
+		if probe.Delta {
+			// A delta only makes sense on top of a snapshot; one standing
+			// first means the journal is torn, same as a corrupt first
+			// line.
+			var delta downloadStateDelta
+			if err := json.Unmarshal(line, &delta); err != nil || !found {
+				if found {
+					dirty = true
+					break
+				}
+				return downloadState{}, false, fmt.Errorf("%w: delta without a preceding snapshot", errInvalidDownloadState)
+			}
+			switch {
+			case delta.Segment != nil:
+				state.Segments = append(state.Segments, *delta.Segment)
+				state.PartialSegment = nil
+				state.VerifiedOffset = delta.Segment.Offset + delta.Segment.Size
+			case delta.Partial != nil:
+				partial := *delta.Partial
+				state.PartialSegment = &partial
+				state.VerifiedOffset = delta.Partial.Offset + delta.Partial.Size
+			}
 			continue
 		}
 		var snapshot downloadState
@@ -555,7 +608,7 @@ func (w *resumeStateWriter) persistPending() error {
 	w.pending = w.pending[:0]
 	w.pendingAt = w.state.VerifiedOffset
 
-	return saveDownloadState(w.statePath, *w.state)
+	return w.appendDelta(downloadStateDelta{Delta: true, Segment: &segment})
 }
 
 func (w *resumeStateWriter) savePartialPending() error {
@@ -566,7 +619,44 @@ func (w *resumeStateWriter) savePartialPending() error {
 	}
 	w.state.PartialSegment = &segment
 	w.state.VerifiedOffset = segment.Offset + segment.Size
-	return saveDownloadState(w.statePath, *w.state)
+	return w.appendDelta(downloadStateDelta{Delta: true, Partial: &segment})
+}
+
+// appendDelta records one incremental change in the journal. Every
+// journalCompactionInterval appends it rewrites the journal as a single
+// full snapshot instead, and a journal without the journal header (a
+// legacy single-document state file) is rewritten in full as well: a
+// delta line would corrupt that format.
+func (w *resumeStateWriter) appendDelta(delta downloadStateDelta) error {
+	w.appends++
+	if w.appends >= journalCompactionInterval {
+		w.appends = 0
+		return rewriteDownloadState(w.statePath, *w.state)
+	}
+	hasHeader, err := resumeStateHasJournalHeader(w.statePath)
+	if err != nil {
+		return err
+	}
+	if !hasHeader {
+		return rewriteDownloadState(w.statePath, *w.state)
+	}
+	data, err := json.Marshal(delta)
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(w.statePath, os.O_APPEND|os.O_WRONLY, downloadFilePerm)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(append(data, '\n')); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 func finalFileSizeMatches(path string, expectedSize int64) error {

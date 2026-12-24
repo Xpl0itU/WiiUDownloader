@@ -1,0 +1,63 @@
+# Snap packaging (issue #212). core26 is the first base whose GTK is new
+# enough for this app; the gnome extension supplies the GTK 4 / libadwaita
+# platform from the gnome-core26 content snap instead of bundling it.
+name: wiiudownloader
+title: WiiUDownloader
+license: GPL-3.0-only
+base: core26
+confinement: strict
+grade: stable
+adopt-info: wiiudownloader
+
+apps:
+  wiiudownloader:
+    command: usr/bin/wiiudownloader
+    extensions: [gnome]
+    desktop: usr/share/applications/io.github.xpl0itu.wiiudownloader.desktop
+    plugs:
+      - home
+      - network
+      - removable-media
+      - gsettings
+
+parts:
+  wiiudownloader:
+    plugin: nil
+    source: .
+    parse-info: [usr/share/metainfo/io.github.xpl0itu.wiiudownloader.metainfo.xml]
+    build-packages:
+      - curl
+      - ca-certificates
+      - gcc
+      - pkg-config
+    override-build: |
+      set -eux
+      # Pinned Go toolchain, mirroring packaging/appimage/get-dependencies.sh:
+      # the base archive's Go is too old for the gotk4 bindings.
+      case "$(uname -m)" in
+        x86_64)  GO_ARCH=amd64; GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+        aarch64) GO_ARCH=arm64; GO_SHA256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
+        *) echo "unsupported arch $(uname -m)"; exit 1 ;;
+      esac
+      curl -fsSLO "https://go.dev/dl/go1.27.5.linux-${GO_ARCH}.tar.gz"
+      echo "${GO_SHA256}  go1.27.5.linux-${GO_ARCH}.tar.gz" | sha256sum -c -
+      tar -C /usr/local -xzf "go1.27.5.linux-${GO_ARCH}.tar.gz"
+      rm "go1.27.5.linux-${GO_ARCH}.tar.gz"
+      export PATH=/usr/local/go/bin:$PATH
+      export GOCACHE="$CRAFT_PART_BUILD/gocache"
+      export GOPATH="$CRAFT_PART_BUILD/gopath"
+      export CGO_ENABLED=1
+      # The title database is fetched at build time and adapted to the
+      # module layout, the same steps the Linux workflow runs.
+      sh scripts/fetch-db.sh
+      if grep -q 'var titleEntry =' db.go; then
+        if grep -q 'type TitleEntry struct' db.go; then
+          sed -i '/type TitleEntry struct/,/}/d' db.go
+        fi
+        sed -i 's/var titleEntry =/func init() { TitleDatabase =/' db.go
+        echo '}' >> db.go
+      fi
+      go build -C cmd/WiiUDownloader -o "$CRAFT_PART_INSTALL/usr/bin/wiiudownloader" .
+      install -Dm644 packaging/flatpak/io.github.xpl0itu.wiiudownloader.desktop "$CRAFT_PART_INSTALL/usr/share/applications/io.github.xpl0itu.wiiudownloader.desktop"
+      install -Dm644 data/WiiUDownloader.svg "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/io.github.xpl0itu.wiiudownloader.svg"
+      install -Dm644 packaging/flatpak/io.github.xpl0itu.wiiudownloader.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/io.github.xpl0itu.wiiudownloader.metainfo.xml"

@@ -1,0 +1,42 @@
+name: Snap
+
+# Same gating as the other packaging workflows: a tag push or a push whose
+# head commit message starts with BUILD_NOW builds the snap and uploads it
+# as a workflow artifact. Publishing to the Snap Store is a separate,
+# manual step; this workflow only proves the package builds.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ startsWith(github.event.head_commit.message, 'BUILD_NOW') }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    if: github.ref_type == 'tag' || (github.event.head_commit != null && startsWith(github.event.head_commit.message, 'BUILD_NOW'))
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+      - name: Build snap
+        id: snapcraft
+        uses: snapcore/action-build@v1
+      - name: Upload snap
+        uses: actions/upload-artifact@v7
+        with:
+          name: WiiUDownloader-Snap-${{ matrix.arch }}
+          path: ${{ steps.snapcraft.outputs.snap }}
+          if-no-files-found: error

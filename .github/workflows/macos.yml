@@ -53,20 +53,41 @@ jobs:
       - name: Record Homebrew prefix
         if: matrix.deps == 'brew'
         run: echo "DEPS_PREFIX=$(brew --prefix)" >> "$GITHUB_ENV"
+      - name: Install MacPorts
+        if: matrix.deps == 'macports'
+        run: |
+          set -euo pipefail
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          release_url=$(curl -fsSL https://distfiles.macports.org/MacPorts/RELEASE_URL)
+          version=${release_url##*/v}
+          echo "Installing MacPorts $version"
+          curl -fsSLO "https://github.com/macports/macports-base/releases/download/v${version}/MacPorts-${version}-15-Sequoia.pkg"
+          sudo installer -pkg "MacPorts-${version}-15-Sequoia.pkg" -target /
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo /opt/local/bin/port selfupdate; then
+              ok=1
+              break
+            fi
+            echo "port selfupdate attempt $attempt failed; retrying in 10s"
+            sleep 10
+          done
+          [ "$ok" = 1 ] || { echo "::error::port selfupdate failed after 3 attempts"; exit 1; }
+          echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
       # The +quartz package chain partly compiles from source and takes
-      # ~30 minutes. Cache the whole /opt/local prefix as a tarball: the
-      # tarball round-trips through sudo because the prefix is root-owned
-      # and actions/cache extracts as the runner user. The key carries
-      # the week, so the tree is rebuilt from scratch weekly and never
-      # drifts far behind upstream; restore-keys fall back to last week's
-      # tree, which the install step then tops up incrementally. The
-      # cache is restored BEFORE the base install, so a hit skips the
-      # .pkg install and selfupdate entirely, and an outage at
-      # distfiles.macports.org cannot kill a job the cache could have
-      # served. Both directions verify the archive with zstd -t first: a
-      # truncated tarball must never be stored or restored, because port
-      # trusts its registry database and would not notice files missing
-      # underneath it.
+      # ~30 minutes. Cache the whole /opt/local prefix as a tarball and
+      # restore it over the fresh base install: the tarball round-trips
+      # through sudo because the prefix is root-owned and actions/cache
+      # extracts as the runner user. The key carries the week, so the
+      # tree is rebuilt from scratch weekly and never drifts far behind
+      # upstream; restore-keys fall back to last week's tree, which the
+      # install step then tops up incrementally. The base install always
+      # runs first: it also creates the macports user, which the tarball
+      # does not carry. Both directions verify the archive with zstd -t
+      # first: a truncated tarball must never be stored or restored,
+      # because port trusts its registry database and would not notice
+      # files missing underneath it.
       - name: MacPorts cache week
         if: matrix.deps == 'macports'
         id: macports-week
@@ -92,32 +113,6 @@ jobs:
           fi
           sudo tar --zstd -C / -xf "$RUNNER_TEMP/macports-prefix.tar.zst"
           echo "Restored MacPorts prefix from cache"
-      - name: Install MacPorts
-        if: matrix.deps == 'macports'
-        run: |
-          set -euo pipefail
-          echo "/opt/local/bin" >> "$GITHUB_PATH"
-          echo "/opt/local/sbin" >> "$GITHUB_PATH"
-          echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
-          if [ -x /opt/local/bin/port ]; then
-            echo "MacPorts restored from cache; skipping the base install"
-            exit 0
-          fi
-          release_url=$(curl -fsSL https://distfiles.macports.org/MacPorts/RELEASE_URL)
-          version=${release_url##*/v}
-          echo "Installing MacPorts $version"
-          curl -fsSLO "https://github.com/macports/macports-base/releases/download/v${version}/MacPorts-${version}-15-Sequoia.pkg"
-          sudo installer -pkg "MacPorts-${version}-15-Sequoia.pkg" -target /
-          ok=0
-          for attempt in 1 2 3; do
-            if sudo /opt/local/bin/port selfupdate; then
-              ok=1
-              break
-            fi
-            echo "port selfupdate attempt $attempt failed; retrying in 10s"
-            sleep 10
-          done
-          [ "$ok" = 1 ] || { echo "::error::port selfupdate failed after 3 attempts"; exit 1; }
       - name: Install MacPorts packages
         if: matrix.deps == 'macports'
         # gtk4 must be +quartz: MacPorts defaults gtk4 to +x11, which
@@ -129,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo /opt/local/bin/port -N install gtk4 +quartz cairo +quartz pango +quartz libadwaita librsvg gobject-introspection adwaita-icon-theme shared-mime-info dylibbundler curl pkgconfig
-          /opt/local/bin/port -q active gtk4 | grep -q '+quartz' || { echo "::error::gtk4 active without +quartz"; exit 1; }
+          /opt/local/bin/port -q installed gtk4 | grep '(active)' | grep -q '+quartz' || { echo "::error::gtk4 installed without +quartz active"; exit 1; }
       - name: Save MacPorts prefix cache
         if: matrix.deps == 'macports' && steps.macports-cache.outputs.cache-hit != 'true'
         id: macports-save

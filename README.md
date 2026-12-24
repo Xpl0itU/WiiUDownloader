@@ -17,6 +17,10 @@
   <a href="https://ko-fi.com/L3L5JUPXR"><img src="https://img.shields.io/badge/Ko--fi-Support%20me-ff5e5b?logo=ko-fi&logoColor=white" alt="Support me on Ko-fi"></a>
 </p>
 
+<p align="center">
+  <a href="https://snapcraft.io/wiiudownloader"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="56"></a>
+</p>
+
 ---
 
 ## Screenshots
@@ -70,8 +74,9 @@ Pick your platform. Double-click. Done.
 | **macOS** (Intel + Apple Silicon) | [WiiUDownloader-macOS-Universal.dmg](https://github.com/Xpl0itU/WiiUDownloader/releases/latest/download/WiiUDownloader-macOS-Universal.dmg) |
 | **Linux** (Intel/AMD 64-bit) | [WiiUDownloader-Linux-x86_64.AppImage](https://github.com/Xpl0itU/WiiUDownloader/releases/latest/download/WiiUDownloader-Linux-x86_64.AppImage) |
 | **Linux** (ARM 64-bit) | [WiiUDownloader-Linux-aarch64.AppImage](https://github.com/Xpl0itU/WiiUDownloader/releases/latest/download/WiiUDownloader-Linux-aarch64.AppImage) |
+| **Linux** (Snap Store) | [snapcraft.io/wiiudownloader](https://snapcraft.io/wiiudownloader) |
 
-**Linux users:** make the AppImage executable before running:
+**Linux users:** on Snap, install with `sudo snap install wiiudownloader` (to download onto external drives, also run `sudo snap connect wiiudownloader:removable-media`). For the AppImage, make it executable before running:
 
 ```bash
 chmod +x WiiUDownloader-Linux-x86_64.AppImage   # Intel/AMD

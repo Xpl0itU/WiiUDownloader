@@ -17,6 +17,11 @@ apps:
     plugs:
       - home
       - network
+      # removable-media is not auto-connected by the store: a user who
+      # picks a download folder on a USB drive or under /media or /mnt
+      # gets permission errors until they run
+      #   sudo snap connect wiiudownloader:removable-media
+      # An auto-connect request is the post-publication follow-up.
       - removable-media
       - gsettings
 

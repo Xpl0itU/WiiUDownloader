@@ -1078,7 +1078,7 @@ func runUISmoke() int {
 		// runner's, say) clamps it below the default, so the premise is
 		// false there and the checks would measure the display, not the
 		// app. The pure fit cases above still run everywhere.
-		s.check(true, "live-resize checks skipped: the window is clamped to %dx%d, below the %dx%d default",
+		fmt.Printf("[skip] live-resize checks: window clamped to %dx%d, below the %dx%d default\n",
 			mw.window.Width(), mw.window.Height(), MAIN_WINDOW_WIDTH, MAIN_WINDOW_HEIGHT)
 	} else {
 		beforeH := mw.window.Height()

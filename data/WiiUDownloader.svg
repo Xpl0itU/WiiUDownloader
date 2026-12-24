@@ -11,16 +11,13 @@
       <stop offset="0%" stop-color="#2C2C2E" />
       <stop offset="100%" stop-color="#1C1C1E" />
     </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="8" stdDeviation="15" flood-color="#000000" flood-opacity="0.4"/>
-    </filter>
   </defs>
 
   <!-- Background Squircle -->
   <rect width="2000" height="2000" rx="450" fill="url(#bg-grad)" stroke="#4A4A4C" stroke-width="4"/>
 
   <!-- Logo Group -->
-  <g transform="translate(300, 421.5) scale(0.71)" filter="url(#shadow)">
+  <g transform="translate(300, 421.5) scale(0.71)">
     <!-- Wii -->
     <path
        id="path1"

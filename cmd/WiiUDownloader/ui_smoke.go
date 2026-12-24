@@ -1064,7 +1064,15 @@ func runUISmoke() int {
 		fittedW, fittedH, changed := applyWindowSize(mw.window, 1093, 614)
 		uiSmokeSettle()
 		fitH := mw.window.Height()
-		s.check(changed && fittedW == 1040 && fittedH == 518,
+		wantFitW := MAIN_WINDOW_WIDTH
+		if f := 1093 - WINDOW_MONITOR_CHROME_WIDTH; f < wantFitW {
+			wantFitW = f
+		}
+		wantFitH := MAIN_WINDOW_HEIGHT
+		if f := 614 - WINDOW_MONITOR_CHROME_HEIGHT; f < wantFitH {
+			wantFitH = f
+		}
+		s.check(changed && fittedW == wantFitW && fittedH == wantFitH,
 			"a monitor smaller than the default plans a shorter window (%dx%d changed=%v)", fittedW, fittedH, changed)
 		s.check(fitH < beforeH && fitH <= 614, "the planned size reaches the window (%d -> %d)", beforeH, fitH)
 		if _, _, again := applyWindowSize(mw.window, 1093, 614); again {

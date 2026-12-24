@@ -27,11 +27,11 @@ const (
 	// content's minimum, so the window happily shrinks into a layout that no
 	// longer fits. Pinning the smallest usable size stops that; the smoke run
 	// asserts the content minimum stays inside it.
-	// 840 is the queue pane's price: the pane never hides, so the floor has to
-	// clear both the layout minimum with it on screen (789 px with the compact
-	// bottom bar) and the toolbar's own natural width beside it (486 px inside a
-	// 280 px pane, i.e. ~829 px of window). The smoke run asserts that ordering.
-	MIN_WINDOW_WIDTH  = 840
+	// The floor is the queue pane's price: the pane never hides, so the floor
+	// has to clear the layout minimum with it on screen. That minimum is
+	// 853 px since the queue gained its Platform column; 860 clears it with
+	// a few px to spare. The smoke run asserts that ordering.
+	MIN_WINDOW_WIDTH  = 860
 	MIN_WINDOW_HEIGHT = 480
 	// One compact layout below this width: the bottom bar stacks and the search
 	// entry shrinks. It has to be a single breakpoint — libadwaita only applies

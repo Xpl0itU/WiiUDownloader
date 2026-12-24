@@ -34,7 +34,7 @@
             # into the vendor tree; the module cache holds only dependencies.
             # Update this hash when go.sum changes.
             proxyVendor = true;
-            vendorHash = "sha256-Sm6vSNIz8MHqVO1esst+Bfe3AzdZsJx8UR/GUXiTuCk=";
+            vendorHash = "sha256-/A8h8MuI8moag0RBMJHrdosLdrptol0B+Ezkf/XbXWU=";
             doCheck = false;
 
             nativeBuildInputs = with pkgs; [

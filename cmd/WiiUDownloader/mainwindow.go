@@ -235,6 +235,10 @@ func (mw *MainWindow) BuildUI() {
 
 	decryptContentsAction := gio.NewSimpleAction("decrypt-contents", nil)
 	decryptContentsAction.ConnectActivate(func(*glib.Variant) {
+		if mw.runInProgress() {
+			showAlert(mw.window, WINDOW_TITLE_PREFIX+"Busy", "Another task is still running. Wait for it to finish before starting a new one.")
+			return
+		}
 		chooseFolders(mw.window, WINDOW_TITLE_PREFIX+"Select Game Folders", "", func(selectedPaths []string) {
 			mw.runDecryptContents(selectedPaths)
 		})
@@ -243,6 +247,10 @@ func (mw *MainWindow) BuildUI() {
 
 	generateFakeTicketAction := gio.NewSimpleAction("generate-fake-ticket", nil)
 	generateFakeTicketAction.ConnectActivate(func(*glib.Variant) {
+		if mw.runInProgress() {
+			showAlert(mw.window, WINDOW_TITLE_PREFIX+"Busy", "Another task is still running. Wait for it to finish before starting a new one.")
+			return
+		}
 		chooseFile(mw.window, WINDOW_TITLE_PREFIX+"Select TMD File", "tmd", []string{"*.tmd"}, func(tmdPath string) {
 			if tmdPath == "" {
 				return
@@ -539,7 +547,19 @@ func (mw *MainWindow) openSettingsWindow() {
 	mw.configWindow.Window.Present()
 }
 
+// runInProgress reports whether a run is still active. Only one run may
+// exist at a time: every run reports into the same run bar, and a second
+// beginRun would rewire the bar's pause/cancel callbacks to the new run
+// while the first run's worker still reports into its own object, so the
+// two runs would drive each other's bar, cancellation and error list.
+func (mw *MainWindow) runInProgress() bool {
+	return mw.runProgress != nil && !mw.runProgress.finished
+}
+
 func (mw *MainWindow) beginRun(title string) *DownloadProgress {
+	if mw.runInProgress() {
+		return nil
+	}
 	run := newDownloadProgress(mw.queuePane, mw.window)
 	mw.runProgress = run
 	run.Start(title)
@@ -554,6 +574,9 @@ func (mw *MainWindow) runDecryptContents(selectedPaths []string) {
 	}
 
 	run := mw.beginRun(fmt.Sprintf("Decrypting %d folder(s)...", len(selectedPaths)))
+	if run == nil {
+		return
+	}
 	run.ResetTotals()
 
 	go func() {
@@ -595,6 +618,9 @@ func (mw *MainWindow) decryptFolder(run *DownloadProgress, selectedPath string) 
 
 func (mw *MainWindow) runGenerateFakeTicketAndCert(tmdPath string) {
 	run := mw.beginRun("Generating Ticket and Cert...")
+	if run == nil {
+		return
+	}
 	run.ResetTotals()
 
 	go func() {

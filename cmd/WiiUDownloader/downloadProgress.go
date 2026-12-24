@@ -102,8 +102,11 @@ type DownloadProgress struct {
 
 	title string
 
-	cancelled     bool
-	paused        bool
+	cancelled bool
+	paused    bool
+	// finished is set by Finish on the main thread; beginRun reads it
+	// there too, to refuse a second run while one is still active.
+	finished      bool
 	cancelledChan chan struct{}
 	cancelOnce    sync.Once
 	controlMutex  sync.Mutex
@@ -148,6 +151,7 @@ func (dp *DownloadProgress) Start(title string) {
 
 // Finish hides the run bar and puts the window title back.
 func (dp *DownloadProgress) Finish() {
+	dp.finished = true
 	dp.pane.EndRun()
 	uiIdleAdd(func() {
 		if dp.window != nil {

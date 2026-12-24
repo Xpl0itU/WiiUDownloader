@@ -585,21 +585,27 @@ func NewInitialSetupAssistantWindow(config *Config) (*InitialSetupAssistantWindo
 	updateStoragePage()
 
 	completeSetup := func() {
-		config.DidInitialSetup = true
+		// Validate into locals first: config is the shared global, so
+		// assigning before validating would leave the rejected values
+		// (and the setup-done flag) live in memory, where a later Skip
+		// would persist them.
 		selectedRegions := selectedRegionMask(europeCheck.Active(), usaCheck.Active(), japanCheck.Active())
-		config.SelectedRegion = selectedRegions
 		cemu := cemuCheck.Active()
 		wiiU := wiiUCheck.Active()
-		config.DecryptContents, config.DeleteEncryptedContents = platformSelectionToConfig(cemu, wiiU)
-		config.LastSelectedPath, config.DecryptOutputPath = storagePathsForPlatforms(cemu, wiiU, downloadPathEntry.Text(), decryptPathEntry.Text())
-		if config.LastSelectedPath != "" && !isValidPath(config.LastSelectedPath) {
+		decryptContents, deleteEncryptedContents := platformSelectionToConfig(cemu, wiiU)
+		lastSelectedPath, decryptOutputPath := storagePathsForPlatforms(cemu, wiiU, downloadPathEntry.Text(), decryptPathEntry.Text())
+		if lastSelectedPath != "" && !isValidPath(lastSelectedPath) {
 			ShowErrorDialog(nil, fmt.Errorf("Invalid download path. Please select a valid directory."))
 			return
 		}
-		if config.DecryptOutputPath != "" && !isValidPath(config.DecryptOutputPath) {
+		if decryptOutputPath != "" && !isValidPath(decryptOutputPath) {
 			ShowErrorDialog(nil, fmt.Errorf("Invalid decrypt output path. Please select a valid directory."))
 			return
 		}
+		config.DidInitialSetup = true
+		config.SelectedRegion = selectedRegions
+		config.DecryptContents, config.DeleteEncryptedContents = decryptContents, deleteEncryptedContents
+		config.LastSelectedPath, config.DecryptOutputPath = lastSelectedPath, decryptOutputPath
 
 		if err := config.Save(); err != nil {
 			ShowErrorDialog(nil, fmt.Errorf("Failed to save config: %w", err))

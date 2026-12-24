@@ -9,6 +9,10 @@ import (
 )
 
 func (mw *MainWindow) onDownloadQueueButtonClicked() {
+	if mw.runInProgress() {
+		showAlert(mw.window, WINDOW_TITLE_PREFIX+"Busy", "Another task is still running. Wait for it to finish before starting a new one.")
+		return
+	}
 	if mw.queuePane.IsQueueEmpty() {
 		return
 	}
@@ -39,6 +43,9 @@ func (mw *MainWindow) startDownloadRun(selectedPath string, config *Config) {
 	// The run stays unnamed until the first title's metadata lands; the bar reads
 	// "Preparing..." rather than putting that in the window title.
 	run := mw.beginRun("")
+	if run == nil {
+		return
+	}
 
 	decryptContents := mw.decryptContents
 	deleteEncryptedContents := mw.getDeleteEncryptedContents()
@@ -52,7 +59,7 @@ func (mw *MainWindow) startDownloadRun(selectedPath string, config *Config) {
 			mw.setDownloadControlsSensitive(true)
 		})
 
-		runErr := mw.onDownloadQueueClicked(selectedPath, decryptContents, deleteEncryptedContents, config)
+		runErr := mw.onDownloadQueueClicked(run, selectedPath, decryptContents, deleteEncryptedContents, config)
 		if runErr != nil {
 			uiIdleAdd(func() {
 				mw.showError(runErr)
@@ -73,15 +80,11 @@ func shouldShowQueueErrorSummary(runErr error, errors []DownloadError) bool {
 	return runErr == nil && len(errors) > 0
 }
 
-func (mw *MainWindow) onDownloadQueueClicked(selectedPath string, decryptContents, deleteEncryptedContents bool, config *Config) error {
+func (mw *MainWindow) onDownloadQueueClicked(run *DownloadProgress, selectedPath string, decryptContents, deleteEncryptedContents bool, config *Config) error {
 	if mw.queuePane.IsQueueEmpty() {
 		return nil
 	}
 
-	run := mw.runProgress
-	if run == nil {
-		return nil
-	}
 	run.ResetTotalsAndErrors()
 
 	totalInQueue := mw.queuePane.GetTitleQueueSize()

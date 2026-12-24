@@ -163,8 +163,8 @@ func NewConfigWindow(config *Config) (*ConfigWindow, error) {
 	// The dirty check compares the rows against the config, so there is no
 	// per-widget state to drift out of sync.
 	windowIsDirty := func() bool {
-		return downloadPathRow.Text() != config.LastSelectedPath ||
-			decryptPathRow.Text() != config.DecryptOutputPath ||
+		return cleanPathInput(downloadPathRow.Text()) != config.LastSelectedPath ||
+			cleanPathInput(decryptPathRow.Text()) != config.DecryptOutputPath ||
 			rememberPathRow.Active() != config.RememberLastPath ||
 			continueOnErrorRow.Active() != config.ContinueOnError ||
 			suggestRelatedRow.Active() != config.SuggestRelatedContent ||
@@ -174,7 +174,6 @@ func NewConfigWindow(config *Config) (*ConfigWindow, error) {
 	}
 
 	saveButton.ConnectClicked(func() {
-		config.DarkMode = darkModeRow.Active()
 		newPath := cleanPathInput(downloadPathRow.Text())
 		if newPath != "" && !isValidPath(newPath) {
 			showAlert(parentWindow, WINDOW_TITLE_PREFIX+"Error", INVALID_DOWNLOAD_PATH_ERROR_MESSAGE)
@@ -187,6 +186,10 @@ func NewConfigWindow(config *Config) (*ConfigWindow, error) {
 			return
 		}
 
+		// config is the shared global (loadConfig returns a singleton), so
+		// assigning the rows' values here cannot revert fields owned by
+		// other windows: they all read and write this same struct.
+		config.DarkMode = darkModeRow.Active()
 		config.LastSelectedPath = newPath
 		config.RememberLastPath = rememberPathRow.Active()
 		config.ContinueOnError = continueOnErrorRow.Active()

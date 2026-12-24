@@ -749,6 +749,10 @@ func (mw *MainWindow) chooseTitleFilesTarget(tree *wiiudownloader.TitleFileTree,
 // startTitleFilesRun reports into the same inline run bar as queue downloads.
 func (mw *MainWindow) startTitleFilesRun(tree *wiiudownloader.TitleFileTree, paths []string, outputDir string) {
 	run := mw.beginRun(tree.Name)
+	if run == nil {
+		showAlert(mw.window, WINDOW_TITLE_PREFIX+"Busy", "Another task is still running. Wait for it to finish before starting a new one.")
+		return
+	}
 	run.ClearErrors()
 
 	go func() {

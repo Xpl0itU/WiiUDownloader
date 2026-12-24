@@ -40,3 +40,56 @@ jobs:
           name: WiiUDownloader-Snap-${{ matrix.arch }}
           path: ${{ steps.snapcraft.outputs.snap }}
           if-no-files-found: error
+
+  # Install the built snap on a stock runner under real snapd and run the
+  # UI smoke inside the confinement, so the package is proven the way a
+  # user runs it, not just built. Temporary until equivalent VM coverage
+  # exists; nothing here publishes or uploads to the Snap Store.
+  test:
+    if: github.ref_type == 'tag' || (github.event.head_commit != null && startsWith(github.event.head_commit.message, 'BUILD_NOW'))
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+      - name: Download snap
+        uses: actions/download-artifact@v7
+        with:
+          name: WiiUDownloader-Snap-${{ matrix.arch }}
+          path: snap-artifact
+      - name: Install xvfb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth
+      - name: Install snap under snapd
+        run: |
+          set -euo pipefail
+          sudo snap install --dangerous snap-artifact/*.snap
+          snap list wiiudownloader
+          snap connections wiiudownloader
+      - name: Run UI smoke inside the snap
+        run: |
+          set -euo pipefail
+          # The smoke reads a couple of repo files relative to the working
+          # directory; run it from the same depth the other platforms use.
+          cd cmd/WiiUDownloader
+          set +e
+          WIIU_UI_SMOKE=1 timeout 600 xvfb-run -a -s "-screen 0 1280x1024x24" snap run wiiudownloader > "$GITHUB_WORKSPACE/snap-smoke.log" 2>&1
+          code=$?
+          set -e
+          grep -E 'main window builds' "$GITHUB_WORKSPACE/snap-smoke.log"
+          grep -E 'UI smoke:' "$GITHUB_WORKSPACE/snap-smoke.log" || true
+          exit $code
+      - name: Upload smoke log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Snap-smoke-log-${{ matrix.arch }}
+          path: snap-smoke.log
+          if-no-files-found: ignore

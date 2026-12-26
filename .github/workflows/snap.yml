@@ -80,9 +80,17 @@ jobs:
           # directory; run it from the same depth the other platforms use.
           cd cmd/WiiUDownloader
           set +e
-          WIIU_UI_SMOKE=1 timeout 600 xvfb-run -a -s "-screen 0 1280x1024x24" snap run wiiudownloader > "$GITHUB_WORKSPACE/snap-smoke.log" 2>&1
+          # A real session bus must exist during the smoke: without one GTK
+          # silently skips D-Bus registration, which is how the issue #220
+          # launch failure (bus name refused by snap policy on real GNOME
+          # sessions) passed this job unnoticed.
+          WIIU_UI_SMOKE=1 timeout 600 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" snap run wiiudownloader > "$GITHUB_WORKSPACE/snap-smoke.log" 2>&1
           code=$?
           set -e
+          if grep -q 'Failed to register' "$GITHUB_WORKSPACE/snap-smoke.log"; then
+            echo '::error::GApplication D-Bus registration was refused inside the snap (see issue #220)'
+            exit 1
+          fi
           grep -E 'main window builds' "$GITHUB_WORKSPACE/snap-smoke.log"
           grep -E 'UI smoke:' "$GITHUB_WORKSPACE/snap-smoke.log" || true
           exit $code

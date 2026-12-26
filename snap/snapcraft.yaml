@@ -9,11 +9,26 @@ confinement: strict
 grade: stable
 adopt-info: wiiudownloader
 
+slots:
+  # The app is a GtkApplication: it owns its application ID on the session
+  # bus for single-instance registration. Strict confinement refuses any
+  # bus name the snap has not declared, which made every launch fail with
+  # "Failed to register: ... Request to own name refused by policy"
+  # (issue #220). Declaring the name as a dbus slot is what generates the
+  # bus policy that lets the app own it. The store grants the name on
+  # review of the first revision that declares it.
+  dbus-app:
+    interface: dbus
+    bus: session
+    name: io.github.xpl0itu.wiiudownloader
+
 apps:
   wiiudownloader:
     command: usr/bin/wiiudownloader
     extensions: [gnome]
     desktop: usr/share/applications/io.github.xpl0itu.wiiudownloader.desktop
+    slots:
+      - dbus-app
     plugs:
       - home
       - network

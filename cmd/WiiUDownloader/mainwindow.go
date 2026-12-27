@@ -1128,11 +1128,18 @@ func (mw *MainWindow) collectRelatedCandidates(originals []wiiudownloader.TitleE
 }
 
 // showRelatedTitlesDialog's onDone gets the accepted entries, or nil when skipped.
+// It presents an in-window AdwDialog rather than its own modal window: on macOS
+// closing that window could leave the app running with no working window (#221).
 func (mw *MainWindow) showRelatedTitlesDialog(originals, candidates []wiiudownloader.TitleEntry, onDone func(chosen []wiiudownloader.TitleEntry)) {
-	dialog := newAppDialog(mw.window, WINDOW_TITLE_PREFIX+"Add Related Content")
-	dialog.SetDefaultSize(RELATED_DIALOG_WIDTH, RELATED_DIALOG_HEIGHT)
+	dialog := adw.NewDialog()
+	dialog.SetTitle(WINDOW_TITLE_PREFIX + "Add Related Content")
+	dialog.SetContentWidth(RELATED_DIALOG_WIDTH)
+	dialog.SetContentHeight(RELATED_DIALOG_HEIGHT)
 
-	contentArea := dialog.Content()
+	contentArea := gtk.NewBox(gtk.OrientationVertical, DIALOG_CONTENT_SPACING)
+	contentArea.SetMarginTop(DIALOG_CONTENT_MARGIN)
+	contentArea.SetMarginStart(DIALOG_CONTENT_MARGIN)
+	contentArea.SetMarginEnd(DIALOG_CONTENT_MARGIN)
 
 	headerLabel := gtk.NewLabel("")
 	headerLabel.SetMarkup("<span font='14' weight='bold'>Related content found</span>")
@@ -1207,17 +1214,48 @@ func (mw *MainWindow) showRelatedTitlesDialog(originals, candidates []wiiudownlo
 		options = append(options, rowOption{entry: &candidateCopy, check: check})
 	}
 
-	dialog.AddButton("Skip", func() { onDone(nil) })
-	dialog.AddActionButton("Add Selected", "suggested-action", func() {
+	done := false
+	finish := func(chosen []wiiudownloader.TitleEntry) {
+		if done {
+			return
+		}
+		done = true
+		if onDone != nil {
+			onDone(chosen)
+		}
+		dialog.Close()
+	}
+
+	buttons := gtk.NewBox(gtk.OrientationHorizontal, 0)
+	buttons.SetHAlign(gtk.AlignEnd)
+	buttons.SetMarginStart(DIALOG_CONTENT_MARGIN)
+	buttons.SetMarginEnd(DIALOG_CONTENT_MARGIN)
+	buttons.SetMarginBottom(DIALOG_CONTENT_MARGIN)
+	buttons.AddCSSClass("linked")
+
+	skipButton := gtk.NewButtonWithLabel("Skip")
+	skipButton.ConnectClicked(func() { finish(nil) })
+	buttons.Append(skipButton)
+
+	addButton := gtk.NewButtonWithLabel("Add Selected")
+	addButton.AddCSSClass("suggested-action")
+	addButton.ConnectClicked(func() {
 		selected := make([]wiiudownloader.TitleEntry, 0, len(options))
 		for _, option := range options {
 			if option.check.Active() {
 				selected = append(selected, *option.entry)
 			}
 		}
-		onDone(selected)
+		finish(selected)
 	})
-	dialog.Present()
+	buttons.Append(addButton)
+
+	body := gtk.NewBox(gtk.OrientationVertical, DIALOG_CONTENT_SPACING)
+	body.Append(contentArea)
+	body.Append(buttons)
+	dialog.SetChild(body)
+
+	dialog.Present(mw.window)
 }
 
 func (mw *MainWindow) showError(err error) {

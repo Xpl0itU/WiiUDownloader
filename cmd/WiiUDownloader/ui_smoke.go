@@ -1906,9 +1906,49 @@ func runUISmoke() int {
 	uiSmokePump()
 	s.check(uiSmokeToplevelCount() > base, "download-errors dialog presents")
 
-	mw.showRelatedTitlesDialog([]wiiudownloader.TitleEntry{first}, []wiiudownloader.TitleEntry{second}, func([]wiiudownloader.TitleEntry) {})
-	uiSmokePump()
-	s.check(uiSmokeToplevelCount() > base, "related-content dialog presents")
+	// The related-content prompt is an in-window dialog (#221): it must not add
+	// a toplevel, its buttons must deliver the answer, and the main window must
+	// still be present after it closes, on both answers.
+	relatedToplevels := uiSmokeToplevelCount()
+	relatedCalls := 0
+	var relatedChosen []wiiudownloader.TitleEntry
+	relatedAnswer := func(chosen []wiiudownloader.TitleEntry) {
+		relatedCalls++
+		relatedChosen = chosen
+	}
+	mw.showRelatedTitlesDialog([]wiiudownloader.TitleEntry{first}, []wiiudownloader.TitleEntry{second}, relatedAnswer)
+	uiSmokeSettle()
+	s.check(uiSmokeToplevelCount() == relatedToplevels,
+		"related-content dialog presents inside the main window (toplevels %d -> %d)", relatedToplevels, uiSmokeToplevelCount())
+	if addButton := uiSmokeButtonByLabel(mw.window, "Add Selected"); addButton != nil {
+		addButton.Emit("clicked")
+		uiSmokeSettle()
+		s.check(relatedCalls == 1 && len(relatedChosen) == 1 && relatedChosen[0].TitleID == second.TitleID,
+			"Add Selected reports the checked related titles (calls=%d chosen=%d)", relatedCalls, len(relatedChosen))
+		s.check(uiSmokeButtonByLabel(mw.window, "Add Selected") == nil,
+			"related-content dialog is dismissed after Add Selected")
+	} else {
+		s.check(false, "related-content dialog has an Add Selected button")
+	}
+	s.check(mw.window.Visible() && uiSmokeHasWindowTitle(APP_NAME),
+		"main window is still present after the related-content dialog closes")
+
+	relatedCalls = 0
+	relatedChosen = nil
+	mw.showRelatedTitlesDialog([]wiiudownloader.TitleEntry{first}, []wiiudownloader.TitleEntry{second}, relatedAnswer)
+	uiSmokeSettle()
+	if skipButton := uiSmokeButtonByLabel(mw.window, "Skip"); skipButton != nil {
+		skipButton.Emit("clicked")
+		uiSmokeSettle()
+		s.check(relatedCalls == 1 && relatedChosen == nil,
+			"Skip reports no related titles (calls=%d)", relatedCalls)
+		s.check(uiSmokeButtonByLabel(mw.window, "Skip") == nil,
+			"related-content dialog is dismissed after Skip")
+	} else {
+		s.check(false, "related-content dialog has a Skip button")
+	}
+	s.check(mw.window.Visible() && uiSmokeHasWindowTitle(APP_NAME),
+		"main window is still present after the related-content dialog is skipped")
 
 	mw.showDecryptErrorsDialog([]DownloadError{{Title: "Some Game", Error: "not decrypted"}})
 	uiSmokePump()
